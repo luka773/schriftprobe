@@ -241,6 +241,7 @@ textarea:focus { background: var(--surface); }
 .inks { display: flex; gap: 10px; flex-wrap: wrap; }
 .ink { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--line); padding: 0; }
 .ink[aria-checked="true"] { box-shadow: 0 0 0 2.5px var(--mango); }
+.span2 { grid-column: 1 / -1; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 
@@ -533,6 +534,8 @@ body.locked .app { display: none; }
             <div class="field"><label class="sec-h" for="weight">Strich <output id="weight-o"></output></label><input type="range" id="weight" min="0.2" max="1.0" step="0.05"></div>
             <div class="field"><label class="sec-h" for="spacing">Abstand <output id="spacing-o"></output></label><input type="range" id="spacing" min="0" max="0.6" step="0.02"></div>
             <div class="field"><label class="sec-h" for="natural">Natürlich <output id="natural-o"></output></label><input type="range" id="natural" min="0" max="1" step="0.05"></div>
+            <div class="field span2"><label class="sec-h" for="loose">Lockerheit <output id="loose-o"></output></label><input type="range" id="loose" min="0" max="1" step="0.05">
+              <small class="tsub">Zeilen beginnen unterschiedlich, laufen leicht schief und wellig, Wörter hüpfen etwas.</small></div>
           </div>
           <button class="btn quiet" id="reroll" title="Andere zufällige Abweichungen, Varianten und Fehler">Neu mischen</button>
         </div>
@@ -1141,7 +1144,7 @@ $("restore-file").onchange = async e => {
    ============================================================ */
 const PX = 8; // preview pixels per mm
 const PX_EXPORT = 12; // image export pixels per mm (A4 = 2520 × 3564)
-const defaults = { paper: "liniert", ink: "blau", size: 1, weight: 0.6, spacing: 0.16, natural: 0.5, lineStep: 1, margin: true, useDemo: true, seed: 7, errors: 0, cPitch: 9, cTop: 25, math: false, vocab: false };
+const defaults = { paper: "liniert", ink: "blau", size: 1, weight: 0.6, spacing: 0.16, natural: 0.5, lineStep: 1, margin: true, useDemo: true, seed: 7, errors: 0, cPitch: 9, cTop: 25, math: false, vocab: false, loose: 0.4 };
 const set = Object.assign({}, defaults, store.get(K.set) || {});
 if (!(set.v >= 2)) { if (set.weight <= 0.45) set.weight = 0.6; set.v = 2; store.set(K.set, set); }
 const txt = $("txt");
@@ -1167,8 +1170,8 @@ function buildControls() {
     b.onclick = () => { set.ink = k.id; syncControls(); saveSettings(); writeDirty(); };
     ib.appendChild(b);
   }
-  const fmt = { size: v => Math.round(v * 100) + " %", weight: v => v.toFixed(2) + " mm", spacing: v => v.toFixed(2), natural: v => Math.round(v * 100) + " %" };
-  for (const id of ["size", "weight", "spacing", "natural"]) {
+  const fmt = { size: v => Math.round(v * 100) + " %", weight: v => v.toFixed(2) + " mm", spacing: v => v.toFixed(2), natural: v => Math.round(v * 100) + " %", loose: v => Math.round(v * 100) + " %" };
+  for (const id of ["size", "weight", "spacing", "natural", "loose"]) {
     const el = $(id); el.value = set[id];
     const out = () => { $(id + "-o").textContent = fmt[id](+el.value); };
     out(); el.oninput = () => { set[id] = +el.value; out(); saveSettings(); writeDirty(); };
@@ -1522,9 +1525,17 @@ function layout() {
   let colL = left, colR = right, hl = false, ul = false, hlRun = null, ulRun = null;
 
   function newPage() { ops = []; pages.push(ops); lineY = spec.first; startLine(); }
-  function startLine() { hlRun = ulRun = null; const r = rngAt(set.seed, 1e6 + lineNo); slope = (r() - 0.5) * 0.012 * nat; x = colL + (r() - 0.5) * 1.6 * nat; x0 = x; }
+  const loose = set.loose || 0;
+  let wave = { a: 0, f: 0, ph: 0 }, wordDy = 0;
+  function startLine() {
+    hlRun = ulRun = null; const r = rngAt(set.seed, 1e6 + lineNo), q = rngAt(set.seed ^ 0x9e3779b9, lineNo);
+    slope = (r() - 0.5) * 0.012 * nat + (q() - 0.5) * 0.028 * loose;
+    x = colL + (r() - 0.5) * 1.6 * nat + (q() * 2 - 0.6) * 4.5 * loose; x0 = x;
+    wave = { a: q() * 1.2 * loose, f: Math.PI * 2 / (55 + q() * 70), ph: q() * Math.PI * 2 };
+    wordDy = 0;
+  }
   function newLine() { lineNo++; lineY += step; if (lineY > yMax) newPage(); else startLine(); }
-  const baseY = at => lineY + (at - x0) * slope;
+  const baseY = at => lineY + (at - x0) * slope + wave.a * Math.sin((at - x0) * wave.f + wave.ph) + wordDy;
   function mark(a, b) {
     if (hl) { if (hlRun && hlRun.ops === ops) hlRun.op.x1 = b; else { const op = { t: "hl", gi: -1, x0: a, x1: b, y: baseY(a), slope, u }; ops.push(op); hlRun = { op, ops }; } }
     if (ul) { if (ulRun && ulRun.ops === ops) ulRun.op.x1 = b; else { const op = { t: "ul", gi: -1, x0: a, x1: b, y: baseY(a), slope, u, seed: idx }; ops.push(op); ulRun = { op, ops }; } }
@@ -1551,13 +1562,13 @@ function layout() {
     if (it.marker) { if (it.marker === "hl") { hl = !hl; hlRun = null; } else { ul = !ul; ulRun = null; } return; }
     const xs = x, y = baseY(x);
     if (it.grp) {
-      for (const sb of it.subs) if (!hiddenGi[sb.it.gi]) ops.push(glyphOp(sb.it, xs + sb.dx, y + sb.dy, sb.s));
+      for (const sb of it.subs) if (!hiddenGi[sb.it.gi]) { const o = glyphOp(sb.it, xs + sb.dx, y + sb.dy, sb.s); o.ln = lineNo; ops.push(o); }
       if (!hiddenGi[it.gi]) {
         const m = moves[it.gi], mx = m ? m[0] : 0, my = m ? m[1] : 0, ms = m && m[2] ? m[2] : 1;
-        for (const e of it.extras) ops.push({ t: "s", gi: it.gi, ox: xs, oy: y, pts: e.map(p => [xs + p[0] * ms + mx, y + p[1] * ms + my, 0.5]) });
+        for (const e of it.extras) ops.push({ t: "s", gi: it.gi, ln: lineNo, ox: xs, oy: y, pts: e.map(p => [xs + p[0] * ms + mx, y + p[1] * ms + my, 0.5]) });
       }
     } else if (!hiddenGi[it.gi]) {
-      ops.push(glyphOp(it, xs, y, 1));
+      const o = glyphOp(it, xs, y, 1); o.ln = lineNo; ops.push(o);
     }
     mark(xs, xs + it.adv);
     x += it.adv;
@@ -1617,6 +1628,7 @@ function layout() {
         x += sw;
         continue;
       }
+      if (loose) { const wr = rngAt(set.seed ^ 0x51ed27, idx); wordDy = (wr() - 0.5) * 1.8 * loose; }
       const items = tokenItems(tok);
       const ww = items.reduce((s, it) => s + it.adv, 0);
       if (x + ww > colR && x > x0 + 0.5) newLine();
@@ -2071,7 +2083,8 @@ function startDrag(e, se, kind, t) {
         saveMoves(); if (movingInk.length) saveInk();
       } else { Object.assign(t, geom()); saveTpl(); }
     }
-    drawSheet(se); renderObjs();
+    drawSheet(se);
+    if (!moved && kind === "glyphs" && mode === "lasso") tapSelect(se, start); else renderObjs();
   };
   target.addEventListener("pointermove", onMove); target.addEventListener("pointerup", onUp); target.addEventListener("pointercancel", onUp);
 }
@@ -2137,6 +2150,28 @@ function eraseDrag(e, se) {
   hit(toMM(e, se));
   track(e, se.catcher, ev => hit(toMM(ev, se)), () => { if (removed.length) { undoStack.push({ t: "erase", strokes: removed }); saveInk(); } drawSheet(se); });
 }
+let lastTap = null;
+function tapSelect(se, at) {
+  const page = lastL.pages[se.i], now = performance.now();
+  const hit = page.filter(op => op.gi >= 0 && op.t !== "hl" && op.t !== "ul").find(op => { const b = opBounds(op); return at[0] >= b[0] - 1 && at[0] <= b[2] + 1 && at[1] >= b[1] - 1.5 && at[1] <= b[3] + 1.5; });
+  const dbl = lastTap && now - lastTap.t < 400 && Math.hypot(at[0] - lastTap.at[0], at[1] - lastTap.at[1]) < 6;
+  lastTap = { t: now, at };
+  if (!hit) { selGlyphs = null; renderObjs(); return; }
+  let chosen;
+  if (dbl && hit.ln != null) chosen = page.filter(op => op.ln === hit.ln && op.gi >= 0 && op.t !== "hl" && op.t !== "ul");
+  else {
+    // the word: neighbouring ids on the same line without a space in between
+    const line = page.filter(op => op.ln === hit.ln && op.gi >= 0 && op.t !== "hl" && op.t !== "ul").sort((p, q) => p.gi - q.gi);
+    const k = line.indexOf(hit); let a = k, b = k;
+    while (a > 0 && line[a].gi - line[a - 1].gi === 1) a--;
+    while (b < line.length - 1 && line[b + 1].gi - line[b].gi === 1) b++;
+    chosen = line.slice(a, b + 1);
+  }
+  let box = null;
+  for (const op of chosen) { const q = opBounds(op); box = box ? [Math.min(box[0], q[0]), Math.min(box[1], q[1]), Math.max(box[2], q[2]), Math.max(box[3], q[3])] : q.slice(); }
+  selGlyphs = { page: se.i, gis: new Set(chosen.map(o => o.gi)), ink: new Set(), box: [box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5] };
+  renderObjs();
+}
 function lassoDraw(e, se) {
   selTpl = null; selGlyphs = null; renderObjs();
   const pts = [toMM(e, se)];
@@ -2144,7 +2179,8 @@ function lassoDraw(e, se) {
   se.lasso.appendChild(path);
   track(e, se.catcher, ev => { pts.push(toMM(ev, se)); path.setAttribute("d", "M" + pts.map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L") + " Z"); }, () => {
     path.remove();
-    if (pts.length < 4) return;
+    let ext = 0; for (const p of pts) ext = Math.max(ext, Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]));
+    if (pts.length < 4 || ext < 2.5) { tapSelect(se, pts[0]); return; }
     const gis = new Set(), ink = new Set(); let box = null;
     const grow = b => { box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b.slice(); };
     for (const op of lastL.pages[se.i]) { if (op.gi < 0) continue; const b = opBounds(op); if (inPoly((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, pts)) { gis.add(op.gi); grow(b); } }
@@ -2265,7 +2301,7 @@ function setMode(m) {
 }
 $("ed-pen").onclick = () => setMode("pen");
 $("ed-erase").onclick = () => setMode("erase");
-$("ed-lasso").onclick = () => setMode("lasso");
+$("ed-lasso").onclick = () => { setMode("lasso"); if (mode === "lasso" && !store.get("mangoumwandler.tiptap")) { store.set("mangoumwandler.tiptap", 1); toast("Tipp: Wort antippen wählt das Wort, doppelt tippen die ganze Zeile. Dann einfach ziehen."); } };
 $("ed-text").onclick = () => { setMode("text"); if (mode === "text") toast("Tipp auf eine Stelle im Blatt und schreib los. Enter fertig."); };
 $("ed-undo").onclick = () => {
   const a = undoStack.pop();
