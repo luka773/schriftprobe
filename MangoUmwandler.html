@@ -193,6 +193,14 @@ select { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; ba
 .live { position: fixed; z-index: 65; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 12px; max-width: min(640px, calc(100% - 32px)); background: var(--fg); color: var(--bg); border-radius: 18px; padding: 10px 10px 10px 16px; box-shadow: var(--shadow-l); }
 .live .livedot { flex: none; background: var(--signal); animation: pulse 1.2s infinite; }
 .live #live-text { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live .pen-ic { width: 20px; height: 20px; }
+.live #anim-text { font-weight: 700; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 108px; }
+.live .seg { grid-template-columns: repeat(3, auto); background: rgba(128, 128, 128, .28); }
+.live .seg button { color: inherit; opacity: .75; padding: 0 10px; min-height: 32px; }
+.live .seg button[aria-checked="true"] { background: var(--bg); color: var(--fg); opacity: 1; }
+.live .btn.skip { background: transparent; border-color: currentColor; color: inherit; }
+.pen-tip { position: absolute; z-index: 3; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: rgba(255, 169, 40, .55); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0,0,0,.3); pointer-events: none; }
+@media (max-width: 640px) { #anim-bar { flex-wrap: wrap; justify-content: center; border-radius: 16px; } .live #anim-text { min-width: 0; } }
 .live .btn { min-height: 38px; background: var(--signal); border-color: var(--signal); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .livedot { animation: none !important; } }
 #tb-photo { grid-column: span 2; flex-direction: row; gap: 8px; font-size: 12px; color: var(--fg); border-color: var(--mango); background: var(--accent-soft); }
@@ -373,27 +381,6 @@ body.locked .app { display: none; }
   .sheets { padding-right: 44px; padding-left: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-
-/* ---------- unlimited variants & flow-text training ---------- */
-.variants .var-wrap { display: inline-flex; align-items: center; }
-.variants .var-wrap .chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.variants .var-del { border: 1px solid var(--line); border-left: 0; background: var(--surface); color: var(--signal); border-radius: 0 999px 999px 0; min-height: 34px; padding: 0 9px; font-weight: 800; font-size: 13px; }
-.variants .var-del:hover { background: var(--signal); color: #fff; border-color: var(--signal); }
-.draw-modes { display: inline-flex; gap: 2px; background: var(--sunken); padding: 4px; border-radius: 12px; }
-.draw-modes button { border: 0; background: transparent; padding: 0 14px; height: 34px; border-radius: 9px; font-weight: 700; font-size: 13px; color: var(--muted); }
-.draw-modes button[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow-s); }
-.flow-box { display: flex; flex-direction: column; gap: 12px; }
-.flow-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.flow-top select { width: auto; flex: 1; min-width: 210px; min-height: 40px; }
-.flow-edit { width: 100%; min-height: 90px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); font-size: 14px; }
-.flow-padwrap { background: var(--desk); border-radius: 20px; padding: 14px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-#flow-pad { display: block; background: var(--pad-paper); border-radius: 12px; box-shadow: var(--shadow); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: crosshair; margin: 0 auto; }
-.flow-res { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.flow-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 8px; max-height: 320px; overflow: auto; }
-.flow-tile { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
-.flow-tile.off { opacity: 0.35; text-decoration: line-through; }
-.flow-tile canvas { width: 52px; height: 52px; display: block; }
-.flow-tile span { font: 700 12px/1 var(--f-mono); color: var(--fg); }
 </style>
 </head>
 <body>
@@ -440,14 +427,6 @@ body.locked .app { display: none; }
     <section id="view-draw" class="view" role="tabpanel" aria-labelledby="tab-draw">
       <div class="studio">
         <div class="studio-in">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-            <div class="draw-modes" role="tablist" aria-label="Trainingsmodus">
-              <button type="button" id="dmode-single" role="tab" aria-selected="true">Einzelzeichen</button>
-              <button type="button" id="dmode-flow" role="tab" aria-selected="false">Fließtext-Training</button>
-            </div>
-            <span class="hint" id="dmode-hint">Beliebig viele Varianten pro Zeichen möglich</span>
-          </div>
-          <div id="single-studio" style="display:flex;flex-direction:column;gap:14px">
           <div class="cur">
             <div class="big" id="cur-big">a</div>
             <div class="meta"><strong id="cur-name">Kleinbuchstabe a</strong><span id="cur-pos">1 von 26</span></div>
@@ -467,40 +446,7 @@ body.locked .app { display: none; }
             <label class="toggle inline"><input type="checkbox" id="opt-ghost" checked>Vorlage</label>
             <label class="toggle inline"><input type="checkbox" id="opt-pen">Nur Apple Pencil</label>
           </div>
-          <p class="hint">Kleine Buchstaben zwischen Grundlinie und Mittellinie, große bis zur Oberlinie, g, j, p, q und y nach unten. Du kannst bei jedem Zeichen beliebig viele Varianten anlegen – je mehr Varianten, desto realistischer und natürlicher wirkt dein Text.</p>
-          </div>
-          <div id="flow-studio" class="flow-box" hidden>
-            <div class="flow-top">
-              <select id="flow-preset" aria-label="Übungstext auswählen">
-                <option value="0">Langer Text 1: Pangramme & Alltag (alle Buchstaben & Umlaute)</option>
-                <option value="1">Langer Text 2: Brief an einen Freund (Satzzeichen & Ziffern)</option>
-                <option value="2">Langer Text 3: Natur & Wissenschaft (kompletter Zeichensatz)</option>
-                <option value="custom">Eigenen Text eingeben …</option>
-              </select>
-              <button type="button" class="btn quiet" id="flow-edit-btn">Text bearbeiten</button>
-              <label class="toggle inline" style="margin-left:auto"><input type="checkbox" id="flow-ghost" checked>Hintergrund-Text</label>
-            </div>
-            <textarea id="flow-custom-txt" class="flow-edit" hidden placeholder="Gib hier deinen eigenen langen Text ein, den du nachschreiben möchtest …"></textarea>
-            <p class="hint">Schreib den vorgegebenen Text direkt über den blass sichtbaren Buchstaben im Hintergrund nach. Auch verbundene Buchstaben werden beim Erkennen automatisch getrennt und als neue Varianten gespeichert.</p>
-            <div class="flow-padwrap" id="flow-padwrap"><canvas id="flow-pad" aria-label="Fließtext-Zeichenfläche"></canvas></div>
-            <div class="tools">
-              <button type="button" class="btn quiet" id="flow-undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Rückgängig</button>
-              <button type="button" class="btn quiet" id="flow-clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Blatt leeren</button>
-              <span class="spacer"></span>
-              <button type="button" class="btn primary" id="flow-detect">Buchstaben erkennen &amp; prüfen</button>
-            </div>
-            <div class="flow-res" id="flow-res" hidden>
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-                <strong id="flow-res-title" style="font:700 16px/1.2 var(--f-display)">Erkannte Zeichen</strong>
-                <span class="hint">Tippe ein Kästchen an, um es ab- oder anzuwählen.</span>
-              </div>
-              <div class="flow-grid" id="flow-grid"></div>
-              <div class="row">
-                <button type="button" class="btn quiet" id="flow-res-close">Schließen</button>
-                <button type="button" class="btn primary" id="flow-apply">Als neue Varianten übernehmen</button>
-              </div>
-            </div>
-          </div>
+          <p class="hint">Kleine Buchstaben zwischen Grundlinie und Mittellinie, große bis zur Oberlinie, g, j, p, q und y nach unten. Mit bis zu drei Varianten pro Zeichen wirkt der Text lebendiger.</p>
         </div>
       </div>
 
@@ -564,6 +510,8 @@ body.locked .app { display: none; }
             <button type="button" class="tb" id="tb-mic" aria-pressed="false" title="Text diktieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>Diktieren</button>
           </div>
           <textarea id="txt" spellcheck="false"></textarea>
+          <label class="toggle"><span>Beim Schreiben zusehen<small class="tsub">Neuer Text wird Strich für Strich geschrieben</small></span><input type="checkbox" id="animmode"></label>
+          <button class="btn quiet" id="anim-play" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Ganzes Blatt abspielen</button>
           <div id="missing" class="missing"></div>
         </div>
         <div class="side-sec">
@@ -702,6 +650,12 @@ body.locked .app { display: none; }
     <div class="row"><button class="btn quiet" id="ocr-cancel" type="button">Abbrechen</button><button class="btn quiet" id="ocr-append" type="button" disabled>Anhängen</button><button class="btn primary" id="ocr-replace" type="button" disabled>Text ersetzen</button></div>
   </div>
 </div>
+<div class="live" id="anim-bar" hidden role="status">
+  <svg class="pen-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/></svg>
+  <span id="anim-text">Schreibt …</span>
+  <div class="seg" id="anim-speed" role="radiogroup" aria-label="Tempo"><button type="button" role="radio" data-sp="0">Langsam</button><button type="button" role="radio" data-sp="1">Normal</button><button type="button" role="radio" data-sp="2">Schnell</button></div>
+  <button class="btn skip" id="anim-skip" type="button">Überspringen</button>
+</div>
 <div class="live" id="live" hidden role="status" aria-live="polite"><span class="livedot"></span><span id="live-text">Ich höre zu …</span><button class="btn" id="live-stop" type="button">Stopp</button></div>
 <div class="rail" id="rail" hidden aria-hidden="true"><div class="thumb" id="rail-thumb"></div></div>
 <div class="toast" id="toast" hidden></div>
@@ -749,7 +703,7 @@ const K = { glyphs: "schriftprobe.glyphs.v1", set: "schriftprobe.settings.v1", t
 
 const store = {
   get(k) { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
 };
 
 /* ---------- encoding ---------- */
@@ -768,15 +722,48 @@ for (const [c, d] of Object.entries(DEMO_RAW)) { const v = decVariant(d); if (v.
 
 /* ---------- state ---------- */
 let glyphs = {};
+// keep a stroke's shape with far fewer points, so saved characters stay small
+function thinStroke(pts) {
+  if (pts.length < 8) return pts;
+  const keep = new Uint8Array(pts.length), stack = [[0, pts.length - 1]]; keep[0] = keep[pts.length - 1] = 1;
+  while (stack.length) {
+    const [a, b] = stack.pop(); let idx = -1, dm = 0.004;
+    const ax = pts[a][0], ay = pts[a][1], dx = pts[b][0] - ax, dy = pts[b][1] - ay, l2 = dx * dx + dy * dy;
+    for (let i = a + 1; i < b; i++) {
+      const t = l2 ? Math.max(0, Math.min(1, ((pts[i][0] - ax) * dx + (pts[i][1] - ay) * dy) / l2)) : 0;
+      const d = Math.hypot(pts[i][0] - ax - t * dx, pts[i][1] - ay - t * dy);
+      if (d > dm) { dm = d; idx = i; }
+    }
+    if (idx > 0) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
 (function loadLocal() {
   const o = store.get(K.glyphs) || {};
   for (const [c, x] of Object.entries(o)) { const v = decGlyph(x.d); if (v.length) glyphs[c] = { v, t: x.t || 0 }; }
 })();
+let saveWarned = 0;
 function saveLocal() {
   const o = {};
   for (const [c, g] of Object.entries(glyphs)) o[c] = { d: encGlyph(g), t: g.t };
-  store.set(K.glyphs, o);
+  const ok = store.set(K.glyphs, o);
+  if (!ok && Date.now() - saveWarned > 20000) {
+    saveWarned = Date.now();
+    setTimeout(() => {
+      toast("Der Speicher auf diesem Gerät ist voll. Deine letzten Änderungen sind noch nicht gespeichert. Tipp jetzt auf „Sicherung speichern“.");
+      const st = document.getElementById("status"); if (st) { st.dataset.s = "local"; document.getElementById("status-txt").textContent = "Speicher voll: Neue Zeichen werden gerade nicht gespeichert. Speichere eine Sicherung und lösche Varianten, die du nicht brauchst."; }
+    }, 0);
+  }
+  return ok;
 }
+// one-time: shrink characters that were saved with every single pencil sample
+(function compactOnce() {
+  if (store.get("mangoumwandler.compact.v1")) return;
+  let before = 0, after = 0;
+  for (const g of Object.values(glyphs)) g.v = g.v.map(v => v.map(st => { before += st.length; const t = thinStroke(st); after += t.length; return t; }));
+  if (after < before) saveLocal();
+  store.set("mangoumwandler.compact.v1", 1);
+})();
 let customChars = [];
 function allChars() {
   const extra = Object.keys(glyphs).filter(c => !BASE_SET.has(c));
@@ -919,7 +906,7 @@ pad.addEventListener("pointermove", e => {
 });
 function endStroke(e) {
   if (!active || e.pointerId !== active.id) return;
-  const pts = active.pts.map(p => [r3(p[0]), r3(p[1]), r2(p[2])]); active = null;
+  const pts = thinStroke(active.pts).map(p => [r3(p[0]), r3(p[1]), r2(p[2])]); active = null;
   let g = glyphs[cur]; if (!g) g = glyphs[cur] = { v: [], t: 0 };
   if (curVar > g.v.length) curVar = g.v.length;
   if (!g.v[curVar]) g.v[curVar] = [];
@@ -969,47 +956,20 @@ function updateHeader() {
     (ultra ? n + " von " + NEED + " Varianten" + (n >= NEED ? " ✓" : "") : (n ? n + (n === 1 ? " Variante" : " Varianten") : "noch nicht gezeichnet"));
   updateUltraBanner();
 }
-function deleteCurrentVariant(idx) {
-  const g = glyphs[cur];
-  if (!g || !g.v[idx]) return;
-  g.v.splice(idx, 1);
-  g.t = Date.now();
-  if (curVar >= g.v.length) curVar = Math.max(0, g.v.length - 1);
-  persist(cur);
-  drawPad();
-  renderVariants();
-  updateHeader();
-  toast("Variante " + (idx + 1) + " gelöscht.");
-}
 function renderVariants() {
   const box = $("variants"); box.textContent = "";
   const g = glyphs[cur], n = g ? g.v.length : 0;
-  const lab = document.createElement("span"); lab.className = "lbl"; lab.textContent = "Varianten (" + n + ")"; box.appendChild(lab);
-  const count = ultra ? Math.max(NEED, n, curVar + 1) : Math.max(n, curVar + 1);
+  const lab = document.createElement("span"); lab.className = "lbl"; lab.textContent = "Variante"; box.appendChild(lab);
+  const count = ultra ? NEED : Math.max(n, curVar + 1);
   for (let i = 0; i < count; i++) {
-    const isFilled = i < n;
-    const isSel = i === curVar || (i >= n && curVar >= n && i === n);
-    if (isFilled && n > 1 && isSel) {
-      const wrap = document.createElement("span"); wrap.className = "var-wrap";
-      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = String(i + 1);
-      b.setAttribute("aria-pressed", "true"); b.setAttribute("aria-label", "Variante " + (i + 1));
-      b.onclick = () => { curVar = i; renderVariants(); drawPad(); updateHeader(); };
-      const del = document.createElement("button"); del.type = "button"; del.className = "var-del"; del.textContent = "×";
-      del.title = "Variante " + (i + 1) + " löschen"; del.setAttribute("aria-label", "Variante " + (i + 1) + " löschen");
-      del.onclick = () => deleteCurrentVariant(i);
-      wrap.append(b, del);
-      box.appendChild(wrap);
-    } else {
-      const b = document.createElement("button"); b.type = "button"; b.className = "chip" + (!isFilled ? " empty" : ""); b.textContent = String(i + 1);
-      b.setAttribute("aria-pressed", String(isSel)); b.setAttribute("aria-label", "Variante " + (i + 1));
-      b.onclick = () => { curVar = Math.min(i, n); renderVariants(); drawPad(); updateHeader(); };
-      box.appendChild(b);
-    }
+    const b = document.createElement("button"); b.className = "chip" + (i >= n ? " empty" : ""); b.textContent = String(i + 1);
+    b.setAttribute("aria-pressed", String(i === curVar || (i >= n && curVar >= n && i === n))); b.setAttribute("aria-label", "Variante " + (i + 1));
+    b.onclick = () => { curVar = Math.min(i, n); renderVariants(); drawPad(); updateHeader(); };
+    box.appendChild(b);
   }
-  if (n === count) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "+ neue";
-    b.title = "Weitere Variante hinzufügen";
-    b.onclick = () => { curVar = n; renderVariants(); drawPad(); updateHeader(); };
+  if (!ultra && count < 3 && n === count) {
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = "+ neue";
+    b.onclick = () => { curVar = n; renderVariants(); drawPad(); };
     box.appendChild(b);
   }
 }
@@ -1152,438 +1112,7 @@ async function flush() {
           const code = e && e.code;
           if ((code === "unavailable" || code === "resource_exhausted") && attempt === 0) { await sleep(1500 + Math.random() * 1500); continue; }
           if (code === "unavailable" || code === "resource_exhausted") { pending.add(c); await sleep(5000); break; }
-          dbCol = null; pending.clear(); 
-/* ---------- flow-text training: write long text over faint background & extract glyphs ---------- */
-const FLOW_TEXTS = [
-  "Franz jagt im komplett verwahrlosten Taxi quer durch Bayern. Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich. Typografisch schlichte Übungstexte zeigen schnell, ob alle Buchstaben, Umlaute ä, ö, ü, Ä, Ö, Ü und das ß harmonisch zusammenpassen.",
-  "Hallo zusammen, gestern haben wir bei strahlendem Sonnenschein einen langen Spaziergang am Fluss gemacht! Danach gab es frischen Apfelkuchen, Kaffee und heiße Schokolade für alle 12 Gäste. Schreib mir bald zurück, wie deine Woche war?",
-  "In der Natur wachsen Bäume, Gräser und bunte Blumen unter dem weiten Himmel. Jedes Wort fließt ruhig über die Zeile: a b c d e f g h i j k l m n o p q r s t u v w x y z sowie A B C D E F G H I J K L M N O P Q R S T U V W X Y Z und 0 1 2 3 4 5 6 7 8 9."
-];
-let flowText = FLOW_TEXTS[0];
-let flowStrokes = [];
-let flowActive = null;
-let flowSlots = [];
-let flowLayoutMeta = { lineH: 4.1, topPad: 2.6, leftPad: 0.8, W: 24, H: 20, scale: 36, dpr: 1 };
-let flowCandidates = [];
-
-function getFlowSourceChar(c) {
-  if (glyphs[c] && glyphs[c].v.length) return glyphs[c].v[0];
-  if (DEMO[c] && DEMO[c].length) return DEMO[c][0];
-  const ub = UMLAUT[c];
-  if (ub && glyphs[ub] && glyphs[ub].v.length) return withDots(glyphs[ub].v[0]);
-  if (ub && DEMO[ub] && DEMO[ub].length) return withDots(DEMO[ub][0]);
-  const sb = SUBST[c];
-  if (sb && glyphs[sb] && glyphs[sb].v.length) return glyphs[sb].v[0];
-  if (sb && DEMO[sb] && DEMO[sb].length) return DEMO[sb][0];
-  return null;
-}
-
-function computeFlowLayout() {
-  const wrap = $("flow-padwrap");
-  const availW = Math.max(300, (wrap ? wrap.clientWidth : 760) - 28);
-  const scale = Math.max(26, Math.min(44, availW / 24));
-  const W = availW / scale;
-  const leftPad = 0.7;
-  const rightPad = 0.7;
-  const maxW = W - leftPad - rightPad;
-  const lineH = 4.1;
-  const topPad = 2.6;
-  const charGap = 0.24;
-  const spaceW = 0.95;
-
-  const slots = [];
-  let line = 0;
-  let x = leftPad;
-
-  const paragraphs = flowText.replace(/\r\n?/g, "\n").split("\n");
-  paragraphs.forEach((para, pi) => {
-    if (pi > 0) {
-      line++;
-      x = leftPad;
-    }
-    const tokens = para.split(/( +)/).filter(t => t.length > 0);
-    for (const tok of tokens) {
-      if (tok[0] === " ") {
-        x += tok.length * spaceW;
-        continue;
-      }
-      const chars = Array.from(tok);
-      const charInfos = chars.map(ch => {
-        const v = getFlowSourceChar(ch);
-        let w = 0.95;
-        let minX = 0;
-        if (v) {
-          const b = bbox(v);
-          w = Math.max(0.35, b.maxX - b.minX);
-          minX = b.minX;
-        }
-        return { ch, v, w, minX };
-      });
-      const wordW = charInfos.reduce((sum, ci, idx) => sum + ci.w + (idx > 0 ? charGap : 0), 0);
-      if (x > leftPad + 0.05 && x + wordW > W - rightPad) {
-        line++;
-        x = leftPad;
-      }
-      for (const ci of charInfos) {
-        if (x > leftPad + 0.05 && x + ci.w > W - rightPad) {
-          line++;
-          x = leftPad;
-        }
-        const baseY = topPad + line * lineH;
-        slots.push({
-          ch: ci.ch,
-          v: ci.v,
-          minX: ci.minX,
-          line,
-          x0: x,
-          x1: x + ci.w,
-          cx: x + ci.w / 2,
-          baseY
-        });
-        x += ci.w + charGap;
-      }
-    }
-  });
-
-  const totalLines = Math.max(3, line + 1);
-  const H = topPad + (totalLines - 1) * lineH + 1.6;
-  flowSlots = slots;
-  flowLayoutMeta = { lineH, topPad, leftPad, W, H, scale, dpr: window.devicePixelRatio || 1, totalLines };
-}
-
-function resizeFlowPad() {
-  const cv = $("flow-pad");
-  if (!cv) return;
-  computeFlowLayout();
-  const { W, H, scale, dpr } = flowLayoutMeta;
-  cv.style.width = Math.round(W * scale) + "px";
-  cv.style.height = Math.round(H * scale) + "px";
-  cv.width = Math.round(W * scale * dpr);
-  cv.height = Math.round(H * scale * dpr);
-  drawFlowPad();
-}
-
-function drawFlowPad() {
-  const cv = $("flow-pad");
-  if (!cv) return;
-  const ctx = cv.getContext("2d");
-  const { W, H, scale, dpr, lineH, topPad, totalLines } = flowLayoutMeta;
-  const k = scale * dpr;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.setTransform(k, 0, 0, k, 0, 0);
-
-  const guide = cssVar("--pad-guide");
-  const accent = cssVar("--accent");
-  const soft = cssVar("--accent-soft");
-
-  for (let ln = 0; ln < totalLines; ln++) {
-    const by = topPad + ln * lineH;
-    ctx.fillStyle = soft;
-    ctx.fillRect(0, by - 1, W, 1);
-
-    const drawGuide = (y, dash, col, lw) => {
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = lw / scale;
-      ctx.setLineDash(dash.map(d => d / scale));
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-      ctx.restore();
-    };
-    drawGuide(by - 2, [5, 5], guide, 0.9);
-    drawGuide(by - 1, [3, 4], guide, 0.9);
-    drawGuide(by, [], accent, 1.4);
-    drawGuide(by + 1, [5, 5], guide, 0.9);
-  }
-
-  if ($("flow-ghost").checked) {
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = ctx.fillStyle = cssVar("--pad-ink");
-    ctx.globalAlpha = 0.22;
-    for (const sl of flowSlots) {
-      if (sl.v) {
-        ctx.save();
-        ctx.translate(sl.x0 - sl.minX, sl.baseY);
-        for (const s of sl.v) strokePath(ctx, s, 0.065);
-        ctx.restore();
-      } else {
-        ctx.save();
-        ctx.font = "400 1.45px " + cssVar("--f-body");
-        ctx.fillText(sl.ch, sl.x0, sl.baseY);
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-  }
-
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = ctx.fillStyle = cssVar("--pad-ink");
-  for (const s of flowStrokes) strokePath(ctx, s, 0.072);
-  if (flowActive) strokePath(ctx, flowActive.pts, 0.072);
-}
-
-function flowPtOf(e) {
-  const r = $("flow-pad").getBoundingClientRect();
-  const { W, H } = flowLayoutMeta;
-  const x = (e.clientX - r.left) / r.width * W;
-  const y = (e.clientY - r.top) / r.height * H;
-  const p = e.pointerType === "pen" ? (e.pressure > 0 ? e.pressure : 0.5) : 0.5;
-  return [x, y, p];
-}
-
-const fpad = $("flow-pad");
-fpad.addEventListener("pointerdown", e => {
-  if (e.pointerType === "pen" && !penSeen) {
-    penSeen = true;
-    if (!penOnly && store.get(K.pen) == null) { penOnly = true; $("opt-pen").checked = true; store.set(K.pen, true); }
-  }
-  if (penOnly && e.pointerType !== "pen") return;
-  if (e.button > 0) return;
-  e.preventDefault();
-  try { fpad.setPointerCapture(e.pointerId); } catch (err) {}
-  flowActive = { id: e.pointerId, pts: [flowPtOf(e)] };
-  const k = flowLayoutMeta.scale * flowLayoutMeta.dpr;
-  const ctx = fpad.getContext("2d");
-  ctx.setTransform(k, 0, 0, k, 0, 0);
-  ctx.fillStyle = cssVar("--pad-ink");
-  strokePath(ctx, flowActive.pts, 0.072);
-});
-fpad.addEventListener("pointermove", e => {
-  if (!flowActive || e.pointerId !== flowActive.id) return;
-  e.preventDefault();
-  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-  const k = flowLayoutMeta.scale * flowLayoutMeta.dpr;
-  const ctx = fpad.getContext("2d");
-  ctx.setTransform(k, 0, 0, k, 0, 0);
-  ctx.lineCap = "round";
-  ctx.strokeStyle = cssVar("--pad-ink");
-  for (const ev of (evs.length ? evs : [e])) {
-    const p = flowPtOf(ev), last = flowActive.pts[flowActive.pts.length - 1];
-    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.008) continue;
-    flowActive.pts.push(p);
-    ctx.lineWidth = 0.072 * (0.8 + 0.4 * p[2]);
-    ctx.beginPath();
-    ctx.moveTo(last[0], last[1]);
-    ctx.lineTo(p[0], p[1]);
-    ctx.stroke();
-  }
-});
-function endFlowStroke(e) {
-  if (!flowActive || e.pointerId !== flowActive.id) return;
-  const pts = flowActive.pts.map(p => [r3(p[0]), r3(p[1]), r2(p[2])]);
-  flowActive = null;
-  if (pts.length) flowStrokes.push(pts);
-  drawFlowPad();
-}
-fpad.addEventListener("pointerup", endFlowStroke);
-fpad.addEventListener("pointercancel", endFlowStroke);
-fpad.addEventListener("touchstart", e => { if (e.target === fpad) e.preventDefault(); }, { passive: false });
-
-function detectFlowGlyphs() {
-  if (!flowStrokes.length) {
-    toast("Schreib zuerst den Text auf das Blatt.");
-    return;
-  }
-  const { lineH, topPad, totalLines } = flowLayoutMeta;
-  // Subdivide strokes into small segments so connected handwriting splits cleanly at slot boundaries
-  const segsByLine = Array.from({ length: totalLines }, () => []);
-  for (const st of flowStrokes) {
-    if (st.length === 1) {
-      const p = st[0];
-      const ln = Math.max(0, Math.min(totalLines - 1, Math.round((p[1] + 0.5 - topPad) / lineH)));
-      segsByLine[ln].push({ pts: [p], mx: p[0], my: p[1] });
-      continue;
-    }
-    let curSeg = [st[0]];
-    let prevSlot = null;
-    for (let i = 1; i < st.length; i++) {
-      const a = st[i - 1], b = st[i];
-      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      const ln = Math.max(0, Math.min(totalLines - 1, Math.round((my + 0.5 - topPad) / lineH)));
-      const lineSlots = flowSlots.filter(s => s.line === ln);
-      let best = null, bd = Infinity;
-      for (const sl of lineSlots) {
-        const d = mx < sl.x0 ? sl.x0 - mx : (mx > sl.x1 ? mx - sl.x1 : Math.abs(mx - sl.cx) * 0.25);
-        if (d < bd) { bd = d; best = sl; }
-      }
-      if (prevSlot && best && best !== prevSlot && curSeg.length >= 2) {
-        segsByLine[ln].push({ pts: curSeg, slot: prevSlot });
-        curSeg = [a, b];
-      } else {
-        curSeg.push(b);
-      }
-      prevSlot = best;
-    }
-    if (curSeg.length) {
-      const mid = curSeg[Math.floor(curSeg.length / 2)];
-      const ln = Math.max(0, Math.min(totalLines - 1, Math.round((mid[1] + 0.5 - topPad) / lineH)));
-      segsByLine[ln].push({ pts: curSeg, slot: prevSlot });
-    }
-  }
-
-  const slotMap = new Map();
-  for (let ln = 0; ln < totalLines; ln++) {
-    const lineSlots = flowSlots.filter(s => s.line === ln);
-    if (!lineSlots.length) continue;
-    for (const seg of segsByLine[ln]) {
-      let sl = seg.slot;
-      if (!sl) {
-        const mx = seg.pts.reduce((s, p) => s + p[0], 0) / seg.pts.length;
-        let bd = Infinity;
-        for (const cand of lineSlots) {
-          const d = Math.abs(mx - cand.cx);
-          if (d < bd) { bd = d; sl = cand; }
-        }
-      }
-      if (!sl) continue;
-      // Only accept segments within reasonable horizontal proximity of the background character
-      const xs = seg.pts.map(p => p[0]);
-      const sMin = Math.min(...xs), sMax = Math.max(...xs);
-      if (sMax < sl.x0 - 0.65 || sMin > sl.x1 + 0.65) continue;
-      if (!slotMap.has(sl)) slotMap.set(sl, []);
-      slotMap.get(sl).push(seg.pts);
-    }
-  }
-
-  const candidates = [];
-  for (const sl of flowSlots) {
-    const raw = slotMap.get(sl);
-    if (!raw || !raw.length) continue;
-    // Normalize coordinates relative to the character's baseline and left edge
-    let minX = Infinity;
-    for (const s of raw) for (const p of s) if (p[0] < minX) minX = p[0];
-    const norm = raw.map(s => s.map(p => [r3(p[0] - minX + 0.12), r3(p[1] - sl.baseY), p[2]])).filter(s => s.length);
-    if (!norm.length) continue;
-    const b = bbox(norm);
-    // Filter out tiny accidental dots unless it's a punctuation mark
-    if ((b.maxX - b.minX) < 0.06 && (b.maxY - b.minY) < 0.06 && !".:;!,'"„“".includes(sl.ch)) continue;
-    candidates.push({ ch: sl.ch, v: norm, keep: true });
-  }
-
-  flowCandidates = candidates;
-  if (!candidates.length) {
-    toast("Keine geschriebenen Zeichen erkannt. Schreib direkt über die Hintergrund-Buchstaben.");
-    return;
-  }
-  renderFlowResults();
-}
-
-function renderFlowResults() {
-  const res = $("flow-res");
-  const grid = $("flow-grid");
-  grid.textContent = "";
-  const activeCount = flowCandidates.filter(c => c.keep).length;
-  $("flow-res-title").textContent = activeCount + " von " + flowCandidates.length + " Zeichen ausgewählt";
-  flowCandidates.forEach((cand, idx) => {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "flow-tile" + (cand.keep ? "" : " off");
-    tile.title = cand.keep ? "Anklicken zum Abwählen" : "Anklicken zum Auswählen";
-    const cv = document.createElement("canvas");
-    const S = 52, dpr = window.devicePixelRatio || 1;
-    cv.width = S * dpr; cv.height = S * dpr;
-    const x = cv.getContext("2d");
-    const b = bbox(cand.v);
-    const k = Math.min(S / 3.8, (S * 0.84) / Math.max(0.3, b.maxX - b.minX)) * dpr;
-    x.setTransform(k, 0, 0, k, (S * dpr - (b.maxX - b.minX) * k) / 2 - b.minX * k, S * dpr * 0.66);
-    x.strokeStyle = x.fillStyle = cssVar("--pad-ink");
-    x.lineCap = "round";
-    for (const st of cand.v) strokePath(x, st, 0.13);
-    const lbl = document.createElement("span");
-    lbl.textContent = cand.ch;
-    tile.append(cv, lbl);
-    tile.onclick = () => {
-      cand.keep = !cand.keep;
-      renderFlowResults();
-    };
-    grid.appendChild(tile);
-  });
-  res.hidden = false;
-  res.scrollIntoView({ behavior: "smooth", block: "nearest" });
-}
-
-function setDrawMode(m) {
-  const isFlow = m === "flow";
-  $("dmode-single").setAttribute("aria-selected", String(!isFlow));
-  $("dmode-flow").setAttribute("aria-selected", String(isFlow));
-  $("single-studio").hidden = isFlow;
-  $("flow-studio").hidden = !isFlow;
-  $("dmode-hint").textContent = isFlow ? "Langen Text nachschreiben & automatisch erkennen" : "Beliebig viele Varianten pro Zeichen möglich";
-  if (isFlow) requestAnimationFrame(resizeFlowPad);
-  else requestAnimationFrame(resizePad);
-}
-
-$("dmode-single").onclick = () => setDrawMode("single");
-$("dmode-flow").onclick = () => setDrawMode("flow");
-$("flow-ghost").onchange = drawFlowPad;
-$("flow-undo").onclick = () => { if (flowStrokes.length) { flowStrokes.pop(); drawFlowPad(); } };
-$("flow-clear").onclick = () => { flowStrokes = []; $("flow-res").hidden = true; drawFlowPad(); };
-$("flow-detect").onclick = detectFlowGlyphs;
-$("flow-res-close").onclick = () => { $("flow-res").hidden = true; };
-$("flow-preset").onchange = e => {
-  const val = e.target.value;
-  const ed = $("flow-custom-txt");
-  if (val === "custom") {
-    ed.hidden = false;
-    ed.value = flowText;
-    ed.focus();
-  } else {
-    ed.hidden = true;
-    flowText = FLOW_TEXTS[+val] || FLOW_TEXTS[0];
-    flowStrokes = [];
-    $("flow-res").hidden = true;
-    resizeFlowPad();
-  }
-};
-$("flow-edit-btn").onclick = () => {
-  const ed = $("flow-custom-txt");
-  ed.hidden = !ed.hidden;
-  if (!ed.hidden) {
-    $("flow-preset").value = "custom";
-    ed.value = flowText;
-    ed.focus();
-  }
-};
-$("flow-custom-txt").oninput = e => {
-  flowText = e.target.value || " ";
-  resizeFlowPad();
-};
-$("flow-apply").onclick = () => {
-  const chosen = flowCandidates.filter(c => c.keep);
-  if (!chosen.length) {
-    toast("Bitte wähle mindestens ein erkanntes Zeichen aus.");
-    return;
-  }
-  const touched = new Set();
-  for (const cand of chosen) {
-    const c = cand.ch;
-    if (!BASE_SET.has(c) && !customChars.includes(c)) customChars.push(c);
-    if (!glyphs[c]) glyphs[c] = { v: [], t: 0 };
-    glyphs[c].v.push(cand.v);
-    glyphs[c].t = Date.now();
-    touched.add(c);
-  }
-  saveLocal();
-  touched.forEach(c => { queueWrite(c); updateTile(c); });
-  buildGroups();
-  updateProgress();
-  updateHeader();
-  renderVariants();
-  writeDirty();
-  $("flow-res").hidden = true;
-  toast(chosen.length + " Zeichen als neue Varianten übernommen!");
-};
-window.addEventListener("resize", () => {
-  if (!$("flow-studio").hidden && !$("view-draw").hidden) resizeFlowPad();
-});
-
-setStatus("local"); break;
+          dbCol = null; pending.clear(); setStatus("local"); break;
         }
       }
     }
@@ -1664,7 +1193,7 @@ $("restore-file").onchange = async e => {
    ============================================================ */
 const PX = 8; // preview pixels per mm
 const PX_EXPORT = 12; // image export pixels per mm (A4 = 2520 × 3564)
-const defaults = { paper: "liniert", ink: "blau", size: 1, weight: 0.6, spacing: 0.16, natural: 0.5, lineStep: 1, margin: true, useDemo: true, seed: 7, errors: 0, cPitch: 9, cTop: 25, math: false, vocab: false, loose: 0.4 };
+const defaults = { paper: "liniert", ink: "blau", size: 1, weight: 0.6, spacing: 0.16, natural: 0.5, lineStep: 1, margin: true, useDemo: true, seed: 7, errors: 0, cPitch: 9, cTop: 25, math: false, vocab: false, loose: 0.4, anim: false, animSpeed: 1 };
 const set = Object.assign({}, defaults, store.get(K.set) || {});
 if (!(set.v >= 2)) { if (set.weight <= 0.45) set.weight = 0.6; set.v = 2; store.set(K.set, set); }
 const txt = $("txt");
@@ -1769,7 +1298,15 @@ function buildControls() {
   };
   $("usedemo").checked = set.useDemo; $("usedemo").onchange = e => { set.useDemo = e.target.checked; saveSettings(); writeDirty(); };
   $("reroll").onclick = () => { set.seed = (Math.random() * 1e9) | 0; saveSettings(); writeDirty(); };
-  let tt; txt.addEventListener("input", () => { clearTimeout(tt); tt = setTimeout(() => store.set(K.text, txt.value), 400); clearTextEdits(); writeDirty(); });
+  let tt; txt.addEventListener("input", () => { clearTimeout(tt); tt = setTimeout(() => store.set(K.text, txt.value), 400); clearTextEdits(); if (set.anim) animPending = true; writeDirty(); });
+  txt.addEventListener("paste", () => { if (set.anim && window.innerWidth <= 1080) setTimeout(() => openSide(false), 250); });
+  $("animmode").checked = !!set.anim;
+  $("animmode").onchange = e => { set.anim = e.target.checked; saveSettings(); if (set.anim) toast("Füg jetzt Text ein oder tipp los, dann schreibt die Seite ihn vor deinen Augen."); };
+  $("anim-play").onclick = () => { animFrom = 0; if (window.innerWidth <= 1080) openSide(false); $("canvas").scrollTo({ top: 0 }); renderPages(); };
+  const syncSpeed = () => document.querySelectorAll("#anim-speed button").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.sp === (set.animSpeed == null ? 1 : set.animSpeed))));
+  document.querySelectorAll("#anim-speed button").forEach(b => b.onclick = () => { set.animSpeed = +b.dataset.sp; syncSpeed(); saveSettings(); });
+  syncSpeed();
+  $("anim-skip").onclick = () => { if (animJob) animJob.finish(); };
   syncControls();
 }
 /* ---------- own paper: an image or PDF as the sheet ---------- */
@@ -2336,7 +1873,7 @@ function dataUrlToBlob(url) {
   return new Blob([buf], { type: head.slice(5, head.indexOf(";")) });
 }
 
-let renderTimer = null, writeVisible = false, needsRender = true, animFrom = null, animJob = null, live = null;
+let renderTimer = null, writeVisible = false, needsRender = true, animFrom = null, animJob = null, live = null, animPending = false;
 function writeDirty() { needsRender = true; if (!writeVisible) return; clearTimeout(renderTimer); renderTimer = setTimeout(renderPages, 180); }
 
 function drawSheet(se, opt) {
@@ -2346,7 +1883,10 @@ function drawSheet(se, opt) {
 }
 function renderPages() {
   needsRender = false;
+  if (animJob) animJob.cancel();
+  const prevL = lastL;
   const L = layout(), spec = L.spec; lastL = L;
+  if (animPending) { animPending = false; if (animFrom == null && prevL) animFrom = firstNewGi(prevL, L); }
   selGlyphs = null;
   const sheets = $("sheets");
   sheets.querySelectorAll(".sheet").forEach(s => s.remove()); sheetEls = [];
@@ -2366,7 +1906,7 @@ function renderPages() {
     drawSheet(se, animFrom != null ? { skipFrom: animFrom } : null); attachSheet(se);
   });
   renderObjs();
-  if (animFrom != null) { const f = animFrom; animFrom = null; startWriteAnim(f); }
+  if (animFrom != null) { const f = animFrom; animFrom = null; startWriteAnim(f, !live); }
   $("sheet-info").textContent = L.pages.length + (L.pages.length === 1 ? " Seite" : " Seiten") + " · " + (spec.custom ? "eigenes Blatt" : spec.w === 210 ? "A4" : "US Letter");
   $("sheet-paper").textContent = spec.name + " · " + (INKS.find(i => i.id === set.ink) || INKS[0]).name;
   renderMissing(L.missing, L.demoUsed);
@@ -3197,8 +2737,8 @@ $("imp-apply").onclick = () => {
   let n = 0;
   for (const [c, vars] of importResult) {
     const g = glyphs[c];
-    if (impMode === "replace" || !g) glyphs[c] = { v: vars.slice(), t: Date.now() };
-    else { g.v = g.v.concat(vars); g.t = Date.now(); }
+    if (impMode === "replace" || !g) glyphs[c] = { v: vars.slice(0, NEED), t: Date.now() };
+    else { const room = NEED - g.v.length; if (room <= 0) continue; g.v = g.v.concat(vars.slice(0, room)); g.t = Date.now(); }
     queueWrite(c); n++;
   }
   saveLocal(); buildGroups(); updateProgress(); selectChar(cur); writeDirty();
@@ -3369,53 +2909,88 @@ $("font-make").onclick = async () => {
 
 /* ---------- live: speak and watch it being written ---------- */
 function maxGi(L) { let m = -1; for (const pg of L.pages) for (const op of pg) if (op.gi > m) m = op.gi; return m; }
-function glyphSegs(op, ink, wmm) {
-  // every little piece of a glyph in drawing order, in the glyph's own coordinates
-  const segs = [], base = wmm / op.k;
+function glyphSegs(op, wmm) {
+  // every little piece of a glyph in the order it was drawn (glyph coordinates), each about half a millimetre long
+  const segs = [], base = wmm / op.k, maxLen = 0.5 / op.k;
   for (const pts of op.v) {
     const wOf = p => base * (0.8 + 0.4 * Math.min(1, Math.max(0, p[2])));
-    if (pts.length === 1) { segs.push({ dot: pts[0], w: wOf(pts[0]) }); continue; }
+    if (pts.length === 1) { segs.push({ dot: true, ex: pts[0][0], ey: pts[0][1], w: wOf(pts[0]), len: 0.3 }); continue; }
     let sx = pts[0][0], sy = pts[0][1];
     for (let i = 1; i < pts.length; i++) {
       const p = pts[i], last = i === pts.length - 1;
       const ex = last ? p[0] : (p[0] + pts[i + 1][0]) / 2, ey = last ? p[1] : (p[1] + pts[i + 1][1]) / 2;
-      segs.push({ sx, sy, cx: p[0], cy: p[1], ex, ey, w: wOf(p) }); sx = ex; sy = ey;
+      const n = Math.max(1, Math.ceil((Math.hypot(p[0] - sx, p[1] - sy) + Math.hypot(ex - p[0], ey - p[1])) / maxLen));
+      let px = sx, py = sy;
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t, qx = a * sx + b * p[0] + c * ex, qy = a * sy + b * p[1] + c * ey;
+        segs.push({ sx: px, sy: py, ex: qx, ey: qy, w: wOf(p), len: Math.hypot(qx - px, qy - py) * op.k }); px = qx; py = qy;
+      }
+      sx = ex; sy = ey;
     }
   }
   return segs;
 }
-function startWriteAnim(from) {
+function firstNewGi(A, B) {
+  // the first character that is new or sits somewhere else than before
+  const key = op => (op.t === "g" ? op.v : op.ch), old = new Map();
+  for (const pg of A.pages) for (const op of pg) if (op.gi >= 0 && (op.t === "g" || op.t === "f") && !old.has(op.gi)) old.set(op.gi, op);
+  let first = null;
+  for (const pg of B.pages) for (const op of pg) {
+    if (op.gi < 0 || (op.t !== "g" && op.t !== "f")) continue;
+    const o = old.get(op.gi);
+    if (!o || key(o) !== key(op) || Math.abs(o.x - op.x) > 0.01 || Math.abs(o.y - op.y) > 0.01) { if (first == null || op.gi < first) first = op.gi; }
+  }
+  return first;
+}
+const ANIM_SPEEDS = [0.5, 1.5, 5]; // millimetres of ink per frame
+function startWriteAnim(from, watch) {
   if (animJob) animJob.finish();
   const queue = [];
   sheetEls.forEach(se => { for (const op of lastL.pages[se.i]) if (op.gi >= from) queue.push({ se, op }); });
   if (!queue.length) return;
-  let qi = 0, segs = null, si = 0, raf = 0, done = false;
-  const desk = $("canvas");
+  let qi = 0, segs = null, si = 0, raf = 0, done = false, carry = 0, frames = 0;
+  const desk = $("canvas"), pen = document.createElement("div"); pen.className = "pen-tip"; pen.hidden = true;
   const drawSeg = (se, op, s) => {
     const ctx = se.cv.getContext("2d"); ctx.save(); ctx.setTransform(se.px, 0, 0, se.px, 0, 0);
     ctx.translate(op.x, op.y); ctx.rotate(op.rot); ctx.scale(op.k, op.k); ctx.translate(-op.minX, 0);
     ctx.strokeStyle = ctx.fillStyle = lastL.ink; ctx.lineCap = "round"; ctx.lineWidth = s.w;
-    if (s.dot) { ctx.beginPath(); ctx.arc(s.dot[0], s.dot[1], s.w / 2, 0, Math.PI * 2); ctx.fill(); }
-    else { ctx.beginPath(); ctx.moveTo(s.sx, s.sy); ctx.quadraticCurveTo(s.cx, s.cy, s.ex, s.ey); ctx.stroke(); }
+    if (s.dot) { ctx.beginPath(); ctx.arc(s.ex, s.ey, s.w / 2, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.beginPath(); ctx.moveTo(s.sx, s.sy); ctx.lineTo(s.ex, s.ey); ctx.stroke(); }
     ctx.restore();
+  };
+  const movePen = (se, op, s) => {
+    const c = Math.cos(op.rot), sn = Math.sin(op.rot), gx = (s.ex - op.minX) * op.k, gy = s.ey * op.k;
+    if (pen.parentNode !== se.wrap) se.wrap.appendChild(pen);
+    pen.hidden = false;
+    pen.style.left = ((op.x + c * gx - sn * gy) / lastL.spec.w * 100) + "%"; pen.style.top = ((op.y + sn * gx + c * gy) / lastL.spec.h * 100) + "%";
   };
   const follow = (se, op) => {
     const r = se.wrap.getBoundingClientRect(), dr = desk.getBoundingClientRect(), y = r.top + op.y / lastL.spec.h * r.height;
     if (y > dr.bottom - 140 || y < dr.top + 90) desk.scrollBy({ top: y - (dr.top + dr.height * 0.45), behavior: "smooth" });
   };
+  const end = redraw => {
+    if (done) return; done = true; cancelAnimationFrame(raf); pen.remove(); $("anim-bar").hidden = true; animJob = null;
+    if (redraw) for (const se of sheetEls) drawSheet(se);
+  };
   const step = () => {
     raf = 0; if (done) return;
-    const remaining = queue.length - qi, budget = Math.max(5, Math.ceil(remaining * 40 / 90));
-    for (let n = 0; n < budget && qi < queue.length; n++) {
+    // watching: a steady pace you can follow; otherwise catch up quickly with what was spoken
+    let budget = carry + (watch ? ANIM_SPEEDS[set.animSpeed == null ? 1 : set.animSpeed] : Math.max(6, (queue.length - qi) * 12 / 90));
+    let last = null;
+    while (qi < queue.length && budget > 0) {
       const { se, op } = queue[qi];
       if (op.t !== "g") { paintOp(canvasPainter(se.cv.getContext("2d"), se.px), op, lastL); qi++; segs = null; continue; }
-      if (!segs) { segs = glyphSegs(op, lastL.ink, lastL.wmm); si = 0; follow(se, op); }
-      if (si < segs.length) drawSeg(se, op, segs[si++]);
-      if (si >= segs.length) { qi++; segs = null; }
+      if (!segs) { segs = glyphSegs(op, lastL.wmm); si = 0; follow(se, op); }
+      if (si < segs.length) { const s = segs[si++]; drawSeg(se, op, s); budget -= Math.max(s.len, 0.05); last = [se, op, s]; }
+      if (si >= segs.length) { qi++; segs = null; budget -= 0.8; }
     }
-    if (qi < queue.length) raf = requestAnimationFrame(step); else { done = true; animJob = null; }
+    carry = Math.min(budget, 0);
+    if (last && watch) movePen(...last);
+    if (watch && frames++ % 20 === 0) $("anim-text").textContent = "Schreibt … " + Math.round(qi / queue.length * 100) + " %";
+    if (qi < queue.length) raf = requestAnimationFrame(step); else end(true);
   };
-  animJob = { finish() { if (done) return; done = true; cancelAnimationFrame(raf); for (const se of sheetEls) drawSheet(se); animJob = null; } };
+  animJob = { finish() { end(true); }, cancel() { end(false); } };
+  if (watch) { $("anim-bar").hidden = false; $("anim-text").textContent = "Schreibt …"; $("toast").hidden = true; }
   raf = requestAnimationFrame(step);
 }
 function setLiveUi(on, text) {
