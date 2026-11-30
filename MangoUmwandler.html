@@ -381,6 +381,12 @@ body.locked .app { display: none; }
   .sheets { padding-right: 44px; padding-left: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- unlimited variants ---------- */
+.variants .var-wrap { display: inline-flex; align-items: center; }
+.variants .var-wrap .chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.variants .var-del { border: 1px solid var(--line); border-left: 0; background: var(--surface); color: var(--signal); border-radius: 0 999px 999px 0; min-height: 34px; padding: 0 9px; font-weight: 800; font-size: 13px; }
+.variants .var-del:hover { background: var(--signal); color: #fff; border-color: var(--signal); }
 </style>
 </head>
 <body>
@@ -446,7 +452,7 @@ body.locked .app { display: none; }
             <label class="toggle inline"><input type="checkbox" id="opt-ghost" checked>Vorlage</label>
             <label class="toggle inline"><input type="checkbox" id="opt-pen">Nur Apple Pencil</label>
           </div>
-          <p class="hint">Kleine Buchstaben zwischen Grundlinie und Mittellinie, große bis zur Oberlinie, g, j, p, q und y nach unten. Mit bis zu drei Varianten pro Zeichen wirkt der Text lebendiger.</p>
+          <p class="hint">Kleine Buchstaben zwischen Grundlinie und Mittellinie, große bis zur Oberlinie, g, j, p, q und y nach unten. Du kannst bei jedem Zeichen beliebig viele Varianten anlegen – je mehr Varianten, desto realistischer und natürlicher wirkt dein Text.</p>
         </div>
       </div>
 
@@ -956,20 +962,47 @@ function updateHeader() {
     (ultra ? n + " von " + NEED + " Varianten" + (n >= NEED ? " ✓" : "") : (n ? n + (n === 1 ? " Variante" : " Varianten") : "noch nicht gezeichnet"));
   updateUltraBanner();
 }
+function deleteCurrentVariant(idx) {
+  const g = glyphs[cur];
+  if (!g || !g.v[idx]) return;
+  g.v.splice(idx, 1);
+  g.t = Date.now();
+  if (curVar >= g.v.length) curVar = Math.max(0, g.v.length - 1);
+  persist(cur);
+  drawPad();
+  renderVariants();
+  updateHeader();
+  toast("Variante " + (idx + 1) + " gelöscht.");
+}
 function renderVariants() {
   const box = $("variants"); box.textContent = "";
   const g = glyphs[cur], n = g ? g.v.length : 0;
-  const lab = document.createElement("span"); lab.className = "lbl"; lab.textContent = "Variante"; box.appendChild(lab);
-  const count = ultra ? NEED : Math.max(n, curVar + 1);
+  const lab = document.createElement("span"); lab.className = "lbl"; lab.textContent = "Varianten (" + n + ")"; box.appendChild(lab);
+  const count = ultra ? Math.max(NEED, n, curVar + 1) : Math.max(n, curVar + 1);
   for (let i = 0; i < count; i++) {
-    const b = document.createElement("button"); b.className = "chip" + (i >= n ? " empty" : ""); b.textContent = String(i + 1);
-    b.setAttribute("aria-pressed", String(i === curVar || (i >= n && curVar >= n && i === n))); b.setAttribute("aria-label", "Variante " + (i + 1));
-    b.onclick = () => { curVar = Math.min(i, n); renderVariants(); drawPad(); updateHeader(); };
-    box.appendChild(b);
+    const isFilled = i < n;
+    const isSel = i === curVar || (i >= n && curVar >= n && i === n);
+    if (isFilled && n > 1 && isSel) {
+      const wrap = document.createElement("span"); wrap.className = "var-wrap";
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = String(i + 1);
+      b.setAttribute("aria-pressed", "true"); b.setAttribute("aria-label", "Variante " + (i + 1));
+      b.onclick = () => { curVar = i; renderVariants(); drawPad(); updateHeader(); };
+      const del = document.createElement("button"); del.type = "button"; del.className = "var-del"; del.textContent = "×";
+      del.title = "Variante " + (i + 1) + " löschen"; del.setAttribute("aria-label", "Variante " + (i + 1) + " löschen");
+      del.onclick = () => deleteCurrentVariant(i);
+      wrap.append(b, del);
+      box.appendChild(wrap);
+    } else {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip" + (!isFilled ? " empty" : ""); b.textContent = String(i + 1);
+      b.setAttribute("aria-pressed", String(isSel)); b.setAttribute("aria-label", "Variante " + (i + 1));
+      b.onclick = () => { curVar = Math.min(i, n); renderVariants(); drawPad(); updateHeader(); };
+      box.appendChild(b);
+    }
   }
-  if (!ultra && count < 3 && n === count) {
-    const b = document.createElement("button"); b.className = "chip"; b.textContent = "+ neue";
-    b.onclick = () => { curVar = n; renderVariants(); drawPad(); };
+  if (n === count) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "+ neue";
+    b.title = "Weitere Variante hinzufügen";
+    b.onclick = () => { curVar = n; renderVariants(); drawPad(); updateHeader(); };
     box.appendChild(b);
   }
 }
@@ -2737,8 +2770,8 @@ $("imp-apply").onclick = () => {
   let n = 0;
   for (const [c, vars] of importResult) {
     const g = glyphs[c];
-    if (impMode === "replace" || !g) glyphs[c] = { v: vars.slice(0, NEED), t: Date.now() };
-    else { const room = NEED - g.v.length; if (room <= 0) continue; g.v = g.v.concat(vars.slice(0, room)); g.t = Date.now(); }
+    if (impMode === "replace" || !g) glyphs[c] = { v: vars.slice(), t: Date.now() };
+    else { g.v = g.v.concat(vars); g.t = Date.now(); }
     queueWrite(c); n++;
   }
   saveLocal(); buildGroups(); updateProgress(); selectChar(cur); writeDirty();
