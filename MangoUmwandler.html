@@ -441,14 +441,12 @@ body.locked .app { display: none; }
               <button class="btn primary" id="next">Weiter<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
           </div>
-          <div class="ultra-banner" id="ultra-banner" hidden><span id="ultra-text"></span></div>
           <div class="padbox" id="padbox"><canvas id="pad" aria-label="Zeichenfläche"></canvas></div>
           <div class="tools">
             <button class="btn quiet" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Rückgängig</button>
             <button class="btn quiet" id="clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Leeren</button>
             <div class="variants" id="variants"></div>
             <span class="spacer"></span>
-            <label class="toggle inline ultra-t" title="Jedes Zeichen dreimal verschieden schreiben"><input type="checkbox" id="opt-ultra">Ultra realistic</label>
             <label class="toggle inline"><input type="checkbox" id="opt-ghost" checked>Vorlage</label>
             <label class="toggle inline"><input type="checkbox" id="opt-pen">Nur Apple Pencil</label>
           </div>
@@ -938,29 +936,14 @@ function selectChar(c, v) {
   const t = tileEls.get(c); if (t) { t.classList.add("cur"); }
   updateHeader(); renderVariants(); drawPad();
 }
-let ultra = !!store.get(K.ultra);
-const NEED = 3;
-const isDone = c => !!glyphs[c] && (!ultra || glyphs[c].v.length >= NEED);
-function updateUltraBanner() {
-  const box = $("ultra-banner"); box.hidden = !ultra; if (!ultra) return;
-  const n = glyphs[cur] ? glyphs[cur].v.length : 0, slot = Math.min(curVar, NEED - 1) + 1;
-  $("ultra-text").innerHTML = "";
-  const b = document.createElement("b"); b.textContent = "Variante " + slot + " von " + NEED + ": ";
-  const t = document.createElement("span");
-  t.textContent = n >= NEED && curVar < n ? "„" + cur + "“ ist fertig. Du kannst jede Variante neu zeichnen oder weitergehen."
-    : slot === 1 ? "Schreib „" + cur + "“ ganz normal."
-    : slot === 2 ? "Schreib „" + cur + "“ nochmal, diesmal etwas anders. Die erste Variante siehst du blass im Hintergrund."
-    : "Und ein drittes Mal, wieder ein bisschen anders.";
-  $("ultra-text").append(b, t);
-}
+const isDone = c => !!glyphs[c] && glyphs[c].v.length > 0;
 function updateHeader() {
   const g = groupOf(cur), list = g.key === "custom" ? allChars().filter(c => !BASE_SET.has(c)) : Array.from(g.chars);
   $("cur-big").textContent = cur;
   $("cur-name").textContent = g.one + " " + cur;
   const n = glyphs[cur] ? glyphs[cur].v.length : 0;
   $("cur-pos").textContent = (list.indexOf(cur) + 1) + " von " + list.length + " · " +
-    (ultra ? n + " von " + NEED + " Varianten" + (n >= NEED ? " ✓" : "") : (n ? n + (n === 1 ? " Variante" : " Varianten") : "noch nicht gezeichnet"));
-  updateUltraBanner();
+    (n ? n + (n === 1 ? " Variante" : " Varianten") : "noch nicht gezeichnet");
 }
 function deleteCurrentVariant(idx) {
   const g = glyphs[cur];
@@ -978,7 +961,7 @@ function renderVariants() {
   const box = $("variants"); box.textContent = "";
   const g = glyphs[cur], n = g ? g.v.length : 0;
   const lab = document.createElement("span"); lab.className = "lbl"; lab.textContent = "Varianten (" + n + ")"; box.appendChild(lab);
-  const count = ultra ? Math.max(NEED, n, curVar + 1) : Math.max(n, curVar + 1);
+  const count = Math.max(n, curVar + 1);
   for (let i = 0; i < count; i++) {
     const isFilled = i < n;
     const isSel = i === curVar || (i >= n && curVar >= n && i === n);
@@ -1017,21 +1000,7 @@ $("clear").onclick = () => {
   drawPad(); renderVariants(); updateHeader();
 };
 function step(d) { const list = allChars(); let i = list.indexOf(cur); i = (i + d + list.length) % list.length; selectChar(list[i]); const t = tileEls.get(list[i]); if (t && window.innerWidth > 980) t.scrollIntoView({ block: "nearest" }); }
-$("next").onclick = () => {
-  const n = glyphs[cur] ? glyphs[cur].v.length : 0;
-  if (ultra && n > 0 && n < NEED) {
-    curVar = n; renderVariants(); drawPad(); updateHeader();
-    toast("Jetzt Variante " + (n + 1) + " von " + NEED + ": schreib „" + cur + "“ etwas anders.");
-    return;
-  }
-  step(1);
-};
-$("opt-ultra").checked = ultra;
-$("opt-ultra").onchange = e => {
-  ultra = e.target.checked; store.set(K.ultra, ultra);
-  buildGroups(); renderVariants(); updateHeader(); updateProgress(); writeDirty();
-  toast(ultra ? "Ultra realistic ist an: Schreib jedes Zeichen dreimal verschieden." : "Ultra realistic ist aus.");
-};
+$("next").onclick = () => step(1);
 $("prev").onclick = () => step(-1);
 $("opt-ghost").onchange = drawPad;
 $("opt-pen").onchange = e => { penOnly = e.target.checked; store.set(K.pen, penOnly); };
@@ -1059,8 +1028,7 @@ function drawTile(c) {
   x.setTransform(k, 0, 0, k, (S * dpr - (b.maxX - b.minX) * k) / 2 - b.minX * k, S * dpr * 0.66);
   x.strokeStyle = x.fillStyle = cssVar("--pad-ink"); x.lineCap = "round";
   for (const s of v) strokePath(x, s, 0.13);
-  if (ultra) { const vc = document.createElement("span"); vc.className = "vc" + (isDone(c) ? "" : " part"); vc.textContent = Math.min(g.v.length, NEED) + "/" + NEED; t.appendChild(vc); }
-  else if (g.v.length > 1) { const vc = document.createElement("span"); vc.className = "vc"; vc.textContent = "×" + g.v.length; t.appendChild(vc); }
+  if (g.v.length > 1) { const vc = document.createElement("span"); vc.className = "vc"; vc.textContent = "×" + g.v.length; t.appendChild(vc); }
 }
 function updateTile(c) { if (!tileEls.has(c)) { updateProgress(); return; } drawTile(c); }
 let activeGroup = "lower";
@@ -1116,7 +1084,7 @@ function updateProgress() {
     b.classList.toggle("full", g.list.length > 0 && d === g.list.length);
   });
   const g = groups.find(x => x.key === activeGroup), out = document.querySelector("#groups .sec-h output");
-  if (g && out) out.textContent = g.list.length ? g.list.filter(isDone).length + " von " + g.list.length + (ultra ? " fertig" : " gezeichnet") : "";
+  if (g && out) out.textContent = g.list.length ? g.list.filter(isDone).length + " von " + g.list.length + " gezeichnet" : "";
 }
 
 /* ---------- cloud sync (per-person, private) ---------- */
@@ -2415,13 +2383,6 @@ $("ed-reset").onclick = () => {
 
 function renderMissing(missing, demoUsed) {
   renderMissingCore(missing, demoUsed);
-  if (!ultra) return;
-  const few = [...new Set(Array.from(txt.value))].filter(c => glyphs[c] && glyphs[c].v.length < NEED);
-  if (!few.length) return;
-  const box = $("missing"); if (box.classList.contains("ok")) { box.className = "missing"; box.textContent = ""; }
-  const p = document.createElement("div"); p.className = "hint";
-  p.textContent = "Ultra realistic: " + few.slice(0, 12).join(" ") + (few.length > 12 ? " …" : "") + " " + (few.length === 1 ? "hat" : "haben") + " noch keine 3 Varianten.";
-  box.appendChild(p);
 }
 function renderMissingCore(missing, demoUsed) {
   const box = $("missing"); box.textContent = "";
