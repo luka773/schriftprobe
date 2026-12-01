@@ -752,10 +752,52 @@ const INKS = [
 const SAMPLE = "Liebe Oma,\n\nvielen Dank für das Paket! Die Kekse waren nach zwei Tagen weg, und der Schal hält wunderbar warm. Nächste Woche schreiben wir eine Mathearbeit (Brüche, 3/4 + 1/8 = 7/8), drück mir die Daumen.\n\nViele Grüße und bis bald\ndein Jonas";
 const K = { glyphs: "schriftprobe.glyphs.v1", set: "schriftprobe.settings.v1", text: "schriftprobe.text.v1", tab: "schriftprobe.tab.v1", pen: "schriftprobe.pen.v1", ultra: "mangoumwandler.ultra.v1" };
 
-const store = {
-  get(k) { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-};
+const store = (() => {
+  const mem = new Map();
+  let wn = {};
+  try {
+    if (typeof window.name === "string" && window.name.startsWith("{")) {
+      const parsed = JSON.parse(window.name);
+      if (parsed && parsed.__mangoStore && typeof parsed.data === "object") wn = parsed.data;
+    }
+  } catch (e) {}
+  const syncWindowName = () => {
+    try {
+      const obj = {};
+      for (const [k, v] of mem.entries()) obj[k] = v;
+      window.name = JSON.stringify({ __mangoStore: true, data: obj });
+    } catch (e) {}
+  };
+  return {
+    get(k) {
+      if (mem.has(k)) return mem.get(k);
+      try {
+        const v = localStorage.getItem(k);
+        if (v != null) {
+          const parsed = JSON.parse(v);
+          mem.set(k, parsed);
+          return parsed;
+        }
+      } catch (e) {}
+      if (Object.prototype.hasOwnProperty.call(wn, k)) {
+        mem.set(k, wn[k]);
+        return wn[k];
+      }
+      return null;
+    },
+    set(k, v) {
+      mem.set(k, v);
+      wn[k] = v;
+      syncWindowName();
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+        return true;
+      } catch (e) {
+        return true;
+      }
+    }
+  };
+})();
 
 /* ---------- encoding ---------- */
 const r3 = n => Math.round(n * 1000) / 1000;
@@ -793,6 +835,34 @@ function thinStroke(pts) {
   const o = store.get(K.glyphs) || {};
   for (const [c, x] of Object.entries(o)) { const v = decGlyph(x.d); if (v.length) glyphs[c] = { v, t: x.t || 0 }; }
 })();
+function mirrorToIdb() {
+  if (typeof idb === "undefined" || !idb || !idb.set) return;
+  const o = {};
+  for (const [c, g] of Object.entries(glyphs)) o[c] = { d: encGlyph(g), t: g.t };
+  idb.set("glyphs_mirror", o).catch(() => {});
+  idb.set("settings_mirror", set).catch(() => {});
+}
+setTimeout(() => {
+  if (typeof idb === "undefined" || !idb || !idb.get) return;
+  idb.get("glyphs_mirror").then(o => {
+    if (!o || typeof o !== "object") return;
+    let added = 0;
+    for (const [c, x] of Object.entries(o)) {
+      const v = decGlyph(x.d);
+      if (v.length && (!glyphs[c] || (Number(x.t) || 0) > (glyphs[c].t || 0))) {
+        glyphs[c] = { v, t: Number(x.t) || Date.now() };
+        added++;
+      }
+    }
+    if (added > 0) {
+      saveLocal();
+      if (typeof buildGroups === "function") buildGroups();
+      if (typeof updateProgress === "function") updateProgress();
+      if (typeof selectChar === "function" && typeof cur !== "undefined") selectChar(cur, typeof curVar !== "undefined" ? curVar : 0);
+      if (typeof writeDirty === "function") writeDirty();
+    }
+  }).catch(() => {});
+}, 80);
 let saveWarned = 0;
 function saveLocal() {
   const o = {};
@@ -805,6 +875,7 @@ function saveLocal() {
       const st = document.getElementById("status"); if (st) { st.dataset.s = "local"; document.getElementById("status-txt").textContent = "Speicher voll: Neue Zeichen werden gerade nicht gespeichert. Speichere eine Sicherung und lösche Varianten, die du nicht brauchst."; }
     }, 0);
   }
+  if (ok) mirrorToIdb();
   return ok;
 }
 // one-time: shrink characters that were saved with every single pencil sample
