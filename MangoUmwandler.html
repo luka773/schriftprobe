@@ -518,6 +518,16 @@ body.locked .app { display: none; }
             <button type="button" class="tb" id="tb-live" aria-pressed="false" title="Sprechen und zuschauen, wie es geschrieben wird"><span class="livedot"></span><b>Live schreiben</b><small>sprechen und zuschauen</small></button>
             <button type="button" class="tb" id="tb-mic" aria-pressed="false" title="Text diktieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>Diktieren</button>
           </div>
+          <div id="sum-box" class="solve-cfg" hidden>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:12.5px">Lernzettel-Zusammenfasser</strong>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn primary" id="sum-run" style="min-height:34px;padding:0 10px;font-size:12px">Als Lernzettel kürzen</button>
+                <button type="button" class="btn quiet" id="sum-undo" style="min-height:34px;padding:0 10px;font-size:12px" hidden>Original</button>
+              </div>
+            </div>
+            <span class="tsub">Fasst langen Text automatisch auf die wichtigsten Kernaussagen als kompakte Stichpunkte zusammen.</span>
+          </div>
           <textarea id="txt" spellcheck="false"></textarea>
           <label class="toggle"><span>Beim Schreiben zusehen<small class="tsub">Neuer Text wird Strich für Strich geschrieben</small></span><input type="checkbox" id="animmode"></label>
           <button class="btn quiet" id="anim-play" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Ganzes Blatt abspielen</button>
@@ -556,6 +566,8 @@ body.locked .app { display: none; }
             <div class="field span2"><label class="sec-h" for="loose">Lockerheit <output id="loose-o"></output></label><input type="range" id="loose" min="0" max="1" step="0.05">
               <small class="tsub">Zeilen beginnen unterschiedlich, laufen leicht schief und wellig, Wörter hüpfen etwas.</small></div>
           </div>
+          <label class="toggle"><span>Schlaue Zeichensetzung<small class="tsub">Gleicht Größen, Höhen und Grundlinien deiner Buchstaben automatisch an, damit kleine Buchstaben nicht größer wirken als große</small></span><input type="checkbox" id="smartglyphs"></label>
+          <label class="toggle"><span>Schreibfluss &amp; Verbindungen<small class="tsub">Verbindet Buchstaben innerhalb eines Wortes sanft mit fließenden Übergängen</small></span><input type="checkbox" id="flowmode"></label>
           <button class="btn quiet" id="reroll" title="Andere zufällige Abweichungen, Varianten und Fehler">Neu mischen</button>
         </div>
         <div class="side-sec">
@@ -574,6 +586,8 @@ body.locked .app { display: none; }
           <label class="toggle"><span>Rand links</span><input type="checkbox" id="margin"></label>
           <label class="toggle"><span>Mathe-Modus<small class="tsub">3/4 als Bruch, x^2 hoch, √(16) als Wurzel</small></span><input type="checkbox" id="mathmode"></label>
           <label class="toggle"><span>Vokabel-Liste<small class="tsub">Pro Zeile „Haus - house“ oder „Haus = house“</small></span><input type="checkbox" id="vocab"></label>
+          <label class="toggle"><span>Lückentext-Modus<small class="tsub">Text in [[eckigen Klammern]] wird als Schreiblücke dargestellt</small></span><input type="checkbox" id="clozemode"></label>
+          <label class="toggle"><span>Text-Zusammenfasser<small class="tsub">Schaltet das Lernzettel-Werkzeug über dem Textfeld ein oder aus</small></span><input type="checkbox" id="summarytoggle"></label>
           <label class="toggle"><span>Fehlende Zeichen aus Beispielschrift</span><input type="checkbox" id="usedemo"></label>
           <button class="btn quiet" id="ed-reset" title="Verschobenen oder gelöschten Text zurückholen">Text zurücksetzen</button>
         </div>
@@ -1209,7 +1223,7 @@ $("restore-file").onchange = async e => {
    ============================================================ */
 const PX = 8; // preview pixels per mm
 const PX_EXPORT = 12; // image export pixels per mm (A4 = 2520 × 3564)
-const defaults = { paper: "liniert", ink: "blau", size: 1, weight: 0.6, spacing: 0.16, natural: 0.5, lineStep: 1, margin: true, useDemo: true, seed: 7, errors: 0, cPitch: 9, cTop: 25, math: false, vocab: false, loose: 0.4, anim: false, animSpeed: 1 };
+const defaults = { paper: "liniert", ink: "blau", size: 1, weight: 0.6, spacing: 0.16, natural: 0.5, lineStep: 1, margin: true, useDemo: true, seed: 7, errors: 0, cPitch: 9, cTop: 25, math: false, vocab: false, loose: 0.4, anim: false, animSpeed: 1, smart: true, flow: false, cloze: false, summaryMode: false };
 const set = Object.assign({}, defaults, store.get(K.set) || {});
 if (!(set.v >= 2)) { if (set.weight <= 0.45) set.weight = 0.6; set.v = 2; store.set(K.set, set); }
 const txt = $("txt");
@@ -1312,6 +1326,65 @@ function buildControls() {
     try { rec.start(); $("tb-mic").setAttribute("aria-pressed", "true"); toast("Sprich jetzt. Tipp nochmal auf Diktieren zum Beenden."); }
     catch (e) { rec = null; toast("Diktieren hat nicht geklappt. Nutze das Mikrofon auf der iPad-Tastatur."); }
   };
+  $("smartglyphs").checked = set.smart !== false; $("smartglyphs").onchange = e => { set.smart = e.target.checked; saveSettings(); writeDirty(); toast(set.smart ? "Schlaue Zeichensetzung ist an: Buchstabengrößen werden harmonisch abgestimmt." : "Schlaue Zeichensetzung ist aus."); };
+  $("flowmode").checked = !!set.flow; $("flowmode").onchange = e => { set.flow = e.target.checked; saveSettings(); writeDirty(); toast(set.flow ? "Schreibfluss & Verbindungen sind an." : "Schreibfluss & Verbindungen sind aus."); };
+  $("clozemode").checked = !!set.cloze; $("clozemode").onchange = e => { set.cloze = e.target.checked; clearTextEdits(); saveSettings(); writeDirty(); toast(set.cloze ? "Lückentext-Modus an: [[Wörter]] werden zu Lücken." : "Lückentext-Modus aus."); };
+  let sumBackup = null;
+  const syncSumUi = () => {
+    const on = !!set.summaryMode;
+    $("summarytoggle").checked = on;
+    $("sum-box").hidden = !on;
+  };
+  const summarizeForStudy = raw => {
+    const clean = String(raw || "").replace(/\r\n?/g, "\n").replace(/\[\[|\]\]|==|__/g, "").trim();
+    if (!clean) return "";
+    const parts = clean.split(/\n+|(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s.length > 3);
+    if (parts.length <= 2) return parts.map(p => "• " + p).join("\n");
+    const scored = parts.map((s, idx) => {
+      const words = s.split(/\s+/).filter(Boolean);
+      const lenScore = words.length >= 4 && words.length <= 24 ? 2 : 0;
+      const numScore = /\d/.test(s) ? 1.5 : 0;
+      const posScore = idx === 0 || idx === parts.length - 1 ? 1.2 : 0.4;
+      const keyScore = /(wichtig|daher|deshalb|weil|bedeutet|regel|formel|merke|zusammen|ergebnis|folge|ziel|grund|funktion)/i.test(s) ? 1.8 : 0;
+      return { s, idx, score: lenScore + numScore + posScore + keyScore };
+    });
+    const keepCount = Math.max(2, Math.min(8, Math.ceil(parts.length * 0.55)));
+    const picked = scored.sort((a, b) => b.score - a.score).slice(0, keepCount).sort((a, b) => a.idx - b.idx);
+    return picked.map(o => {
+      let line = o.s.replace(/^[-•*]+\s*/, "").trim();
+      if (line.length > 95) {
+        const cut = line.slice(0, 92);
+        const sp = cut.lastIndexOf(" ");
+        line = (sp > 40 ? cut.slice(0, sp) : cut) + "…";
+      }
+      return "• " + line;
+    }).join("\n");
+  };
+  $("summarytoggle").onchange = e => {
+    set.summaryMode = e.target.checked;
+    saveSettings();
+    syncSumUi();
+    toast(set.summaryMode ? "Text-Zusammenfasser eingeschaltet." : "Text-Zusammenfasser ausgeschaltet.");
+  };
+  $("sum-run").onclick = () => {
+    const current = txt.value.trim();
+    if (!current) { toast("Schreibe oder füge zuerst einen Text ein."); return; }
+    sumBackup = txt.value;
+    const summary = summarizeForStudy(current);
+    txt.value = summary;
+    $("sum-undo").hidden = false;
+    txt.dispatchEvent(new Event("input"));
+    toast("Lernzettel-Stichpunkte erstellt.");
+  };
+  $("sum-undo").onclick = () => {
+    if (sumBackup == null) return;
+    txt.value = sumBackup;
+    sumBackup = null;
+    $("sum-undo").hidden = true;
+    txt.dispatchEvent(new Event("input"));
+    toast("Originaltext wiederhergestellt.");
+  };
+  syncSumUi();
   $("usedemo").checked = set.useDemo; $("usedemo").onchange = e => { set.useDemo = e.target.checked; saveSettings(); writeDirty(); };
   $("reroll").onclick = () => { set.seed = (Math.random() * 1e9) | 0; saveSettings(); writeDirty(); };
   let tt; txt.addEventListener("input", () => { clearTimeout(tt); tt = setTimeout(() => store.set(K.text, txt.value), 400); clearTextEdits(); if (set.anim) animPending = true; writeDirty(); });
@@ -1544,13 +1617,132 @@ function paintPaper(P, id, spec, pageIndex) {
   }
 }
 
-function pickGlyph(c, rng) {
-  const pickV = list => list[Math.floor(rng() * list.length) % list.length];
+const X_LOWER = new Set(Array.from("acemnorsuvwxzäöü"));
+const ASC_LOWER = new Set(Array.from("bdfhkltß"));
+const DESC_LOWER = new Set(Array.from("gjpqy"));
+const UPPER_DIG = new Set(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789"));
+
+function glyphClass(c) {
+  if (X_LOWER.has(c)) return "x";
+  if (ASC_LOWER.has(c)) return "asc";
+  if (DESC_LOWER.has(c)) return "desc";
+  if (UPPER_DIG.has(c)) return "cap";
+  return "other";
+}
+
+function buildSmartMetrics() {
+  const median = arr => {
+    if (!arr.length) return null;
+    const s = arr.slice().sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  };
+  const xHeights = [], capHeights = [], xBases = [];
+  for (const [c, g] of Object.entries(glyphs)) {
+    if (!g || !g.v.length) continue;
+    const cls = glyphClass(c);
+    for (const v of g.v) {
+      const b = bbox(v);
+      const h = b.maxY - b.minY;
+      if (h < 0.15) continue;
+      if (cls === "x") { xHeights.push(h); xBases.push(b.maxY); }
+      else if (cls === "cap" || cls === "asc") { capHeights.push(-b.minY); }
+    }
+  }
+  const medX = Math.max(0.65, Math.min(1.45, median(xHeights) || 1.0));
+  const medCap = Math.max(medX * 1.38, Math.min(2.45, median(capHeights) || Math.max(1.85, medX * 1.65)));
+  const medBase = Math.max(-0.25, Math.min(0.25, median(xBases) || 0));
+  return { medX, medCap, medBase };
+}
+
+function smartAdjust(c, v, sm) {
+  if (!sm || set.smart === false) return { sc: 1, dy: 0, effH: bbox(v).maxY - bbox(v).minY };
+  const b = bbox(v), cls = glyphClass(c);
+  const rawH = Math.max(0.15, b.maxY - b.minY);
+  const above = Math.max(0.15, -b.minY);
+  let targetSc = 1, targetDy = 0;
+
+  if (cls === "x") {
+    // Harmonize lowercase x-height letters so none are accidentally huge or tiny
+    const desired = sm.medX;
+    const ratio = desired / rawH;
+    // Blend 82% toward the natural median x-height, keeping 18% organic character variation
+    targetSc = 1 + (ratio - 1) * 0.82;
+    targetSc = Math.max(0.68, Math.min(1.38, targetSc));
+    // Gently pull drifting baselines back toward the line
+    const baseErr = b.maxY * targetSc - sm.medBase;
+    if (Math.abs(baseErr) > 0.06) targetDy = -baseErr * 0.72;
+  } else if (cls === "asc" || cls === "cap") {
+    // Ensure tall lowercase (l, t, d, h, k, b) & capitals are clearly taller than x-height letters
+    const minTall = sm.medX * 1.34;
+    const desired = Math.max(minTall, sm.medCap);
+    if (above < minTall) {
+      targetSc = Math.min(1.45, (minTall * 1.06) / above);
+    } else {
+      const ratio = desired / above;
+      targetSc = 1 + (ratio - 1) * 0.65;
+      targetSc = Math.max(0.75, Math.min(1.32, targetSc));
+    }
+    const baseErr = b.maxY * targetSc - sm.medBase;
+    if (Math.abs(baseErr) > 0.08) targetDy = -baseErr * 0.65;
+  } else if (cls === "desc") {
+    // For g, j, p, q, y: align the upper body (above baseline) with x-height so the loop goes down cleanly
+    const desiredAbove = sm.medX * 1.05;
+    if (above > 0.25) {
+      const ratio = desiredAbove / above;
+      targetSc = 1 + (ratio - 1) * 0.72;
+      targetSc = Math.max(0.72, Math.min(1.35, targetSc));
+    }
+  } else if (c === "." || c === ",") {
+    const baseErr = b.maxY - sm.medBase;
+    if (Math.abs(baseErr) > 0.12) targetDy = -baseErr * 0.6;
+  }
+  return { sc: targetSc, dy: targetDy, effH: rawH * targetSc };
+}
+
+function pickSmartVariant(c, list, rng, sm, wordCtx) {
+  const n = list.length;
+  if (n === 1) return { v: list[0], idx: 0 };
+  if (set.smart === false || !sm) {
+    let k = Math.floor(rng() * n) % n;
+    if (lastPick[c] === k) k = (k + 1 + Math.floor(rng() * (n - 1))) % n;
+    lastPick[c] = k;
+    return { v: list[k], idx: k };
+  }
+  // Score each variant by how naturally it fits the current word's visual rhythm
+  const cls = glyphClass(c);
+  const scored = list.map((v, i) => {
+    const b = bbox(v);
+    const adj = smartAdjust(c, v, sm);
+    const rawH = Math.max(0.15, b.maxY - b.minY);
+    const above = Math.max(0.15, -b.minY);
+    let penalty = 0;
+    if (lastPick[c] === i) penalty += 10; // avoid repeating identical stroke consecutively
+    if (cls === "x") {
+      penalty += Math.abs(rawH - sm.medX) * 2.2 + Math.abs(b.maxY - sm.medBase) * 2.5;
+      if (wordCtx && wordCtx.lastX) penalty += Math.abs(adj.effH - wordCtx.lastX) * 1.8;
+    } else if (cls === "asc" || cls === "cap") {
+      if (above < sm.medX * 1.25) penalty += (sm.medX * 1.25 - above) * 4.0;
+      penalty += Math.abs(above - sm.medCap) * 1.2 + Math.abs(b.maxY - sm.medBase) * 2.0;
+    } else if (cls === "desc") {
+      penalty += Math.abs(above - sm.medX) * 2.0;
+    }
+    // Add slight jitter so multiple good variants still alternate naturally
+    penalty += rng() * 0.45;
+    return { v, idx: i, penalty, adj };
+  });
+  scored.sort((a, b) => a.penalty - b.penalty);
+  const best = scored[0];
+  lastPick[c] = best.idx;
+  if (wordCtx && cls === "x") wordCtx.lastX = best.adj.effH;
+  return { v: best.v, idx: best.idx };
+}
+
+function pickGlyph(c, rng, sm, wordCtx) {
+  const pickV = list => pickSmartVariant(c, list, rng, sm, wordCtx).v;
   const g = glyphs[c];
   if (g && g.v.length) {
-    const n = g.v.length; let k = Math.floor(rng() * n) % n;
-    if (n > 1 && lastPick[c] === k) k = (k + 1 + Math.floor(rng() * (n - 1))) % n;
-    lastPick[c] = k; return { v: g.v[k], src: "user" };
+    return { v: pickV(g.v), src: "user" };
   }
   const ub = UMLAUT[c]; if (ub && glyphs[ub]) return { v: withDots(pickV(glyphs[ub].v)), src: "user" };
   const sb = SUBST[c]; if (sb && glyphs[sb]) return { v: pickV(glyphs[sb].v), src: "user" };
@@ -1588,6 +1780,8 @@ const measureCtx = document.createElement("canvas").getContext("2d");
 let lastPick = {};
 function layout() {
   lastPick = {};
+  const sm = set.smart !== false ? buildSmartMetrics() : null;
+  let wordCtx = { lastX: null };
   if (set.paper === "custom") applyCustomSpec();
   const spec = PAPERS[set.paper] || PAPERS.liniert;
   const u = spec.u * set.size, nat = set.natural, gap = set.spacing;
@@ -1618,8 +1812,12 @@ function layout() {
   }
   function item(c) {
     const gi = idx, r = rngAt(set.seed, idx++);
-    const g = pickGlyph(c, r);
-    const sc = 1 + (r() - 0.5) * 0.08 * nat, rot = (r() - 0.5) * 0.07 * nat, dy = (r() - 0.5) * 0.12 * nat, jg = (r() - 0.5) * 0.1 * nat;
+    const g = pickGlyph(c, r, sm, wordCtx);
+    const adj = g.src === "user" ? smartAdjust(c, g.v, sm) : { sc: 1, dy: 0 };
+    const sc = adj.sc * (1 + (r() - 0.5) * 0.08 * nat);
+    const rot = (r() - 0.5) * 0.07 * nat;
+    const dy = adj.dy + (r() - 0.5) * 0.12 * nat;
+    const jg = (r() - 0.5) * 0.1 * nat;
     if (g.src === "font") {
       const w = measureCtx.measureText(c).width / 100 * fontSize;
       missing.add(c);
@@ -1634,8 +1832,20 @@ function layout() {
     if (it.g.src === "font") return { t: "f", gi: it.gi, ch: it.g.ch, x: px + mx, y: py + my, size: fontSize * s * ms };
     return { t: "g", gi: it.gi, v: it.g.v, x: px + mx, y: py + my + it.dy * u * s * ms, rot: it.rot, k: u * it.sc * s * ms, minX: it.b.minX, b: it.b };
   }
+  let prevConn = null;
   function place(it) {
     if (it.marker) { if (it.marker === "hl") { hl = !hl; hlRun = null; } else { ul = !ul; ulRun = null; } return; }
+    if (it.blankGap) {
+      const xs = x, y = baseY(x), gw = Math.max(12, it.adv - gap * u);
+      if (!hiddenGi[it.gi]) {
+        const m = moves[it.gi], mx = m ? m[0] : 0, my = m ? m[1] : 0;
+        ops.push({ t: "s", gi: it.gi, ln: lineNo, ox: xs, oy: y, pts: [[xs + mx, y - 0.15 + my, 0.45], [xs + gw * 0.5 + mx, y - 0.05 + my, 0.5], [xs + gw + mx, y - 0.12 + my, 0.45]] });
+      }
+      mark(xs, xs + it.adv);
+      x += it.adv;
+      prevConn = null;
+      return;
+    }
     const xs = x, y = baseY(x);
     if (it.grp) {
       for (const sb of it.subs) if (!hiddenGi[sb.it.gi]) { const o = glyphOp(sb.it, xs + sb.dx, y + sb.dy, sb.s); o.ln = lineNo; ops.push(o); }
@@ -1643,8 +1853,23 @@ function layout() {
         const m = moves[it.gi], mx = m ? m[0] : 0, my = m ? m[1] : 0, ms = m && m[2] ? m[2] : 1;
         for (const e of it.extras) ops.push({ t: "s", gi: it.gi, ln: lineNo, ox: xs, oy: y, pts: e.map(p => [xs + p[0] * ms + mx, y + p[1] * ms + my, 0.5]) });
       }
+      prevConn = null;
     } else if (!hiddenGi[it.gi]) {
       const o = glyphOp(it, xs, y, 1); o.ln = lineNo; ops.push(o);
+      if (set.flow && it.g && it.g.v && it.g.v.length && prevConn && prevConn.ln === lineNo) {
+        const lastSt = prevConn.v[prevConn.v.length - 1], endPt = lastSt[lastSt.length - 1];
+        const firstSt = it.g.v[0], startPt = firstSt[0];
+        const p0x = prevConn.x + (endPt[0] - prevConn.minX) * prevConn.k;
+        const p0y = prevConn.y + endPt[1] * prevConn.k;
+        const p2x = o.x + (startPt[0] - o.minX) * o.k;
+        const p2y = o.y + startPt[1] * o.k;
+        const dist = Math.hypot(p2x - p0x, p2y - p0y);
+        if (dist > 0.2 && dist < u * 2.4) {
+          const midX = (p0x + p2x) / 2, midY = Math.min(p0y, p2y) - u * 0.14;
+          ops.push({ t: "s", gi: it.gi, ln: lineNo, ox: p0x, oy: p0y, pts: [[p0x, p0y, 0.35], [midX, midY, 0.4], [p2x, p2y, 0.35]] });
+        }
+      }
+      prevConn = o.t === "g" ? o : null;
     }
     mark(xs, xs + it.adv);
     x += it.adv;
@@ -1677,6 +1902,16 @@ function layout() {
   function tokenItems(tok) {
     const ch = Array.from(tok), out = [];
     for (let i = 0; i < ch.length; i++) {
+      if (set.cloze && ch[i] === "[" && ch[i + 1] === "[") {
+        let j = i + 2, gapText = "";
+        while (j < ch.length - 1 && !(ch[j] === "]" && ch[j + 1] === "]")) { gapText += ch[j]; j++; }
+        if (j < ch.length - 1 && ch[j] === "]" && ch[j + 1] === "]") {
+          const gw = Math.max(u * 4.5, Array.from(gapText || "      ").length * u * 0.95);
+          out.push({ blankGap: true, gi: idx++, w: gw, adv: gw + gap * u });
+          i = j + 1;
+          continue;
+        }
+      }
       const c = ch[i];
       if (MK[c]) { out.push({ marker: MK[c], w: 0, adv: 0 }); continue; }
       if (set.math) {
@@ -1699,6 +1934,8 @@ function layout() {
   function placeText(p) {
     for (const tok of p.split(/( +)/).filter(t => t.length)) {
       if (tok[0] === " ") {
+        wordCtx = { lastX: null };
+        prevConn = null;
         const r = rngAt(set.seed, idx++), sw = tok.length * (0.72 + gap * 0.6) * u * (1 + (r() - 0.5) * 0.3 * nat);
         if (x > x0 + 0.01) mark(x, x + sw);
         x += sw;
@@ -1880,10 +2117,47 @@ function shiftOp(op, dx, dy) {
   if (op.pts) op.pts = op.pts.map(p => [p[0] + dx, p[1] + dy, p[2]]);
   else { op.x += dx; op.y += dy; }
 }
-function pageCanvas(L, i, px, withPaper) {
+function contentBoundsMM(L, i, onlySel) {
+  let b = null;
+  const grow = q => {
+    if (!q || !isFinite(q[0]) || !isFinite(q[1]) || !isFinite(q[2]) || !isFinite(q[3])) return;
+    b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : q.slice();
+  };
+  for (const op of L.pages[i]) {
+    if (onlySel && !onlySel.gis.has(op.gi)) continue;
+    grow(opBounds(op));
+  }
+  if (!onlySel) {
+    for (const t of templates) if (tplPage(t, L) === i) grow([t.x, t.y, t.x + t.w, t.y + t.h]);
+  }
+  for (const s of inkStrokes) {
+    if (tplPage(s, L) !== i) continue;
+    if (onlySel && !onlySel.ink.has(s.id)) continue;
+    grow(strokeBox(s));
+  }
+  if (!b) return [0, 0, L.spec.w, L.spec.h];
+  const pad = 2.5;
+  return [Math.max(0, b[0] - pad), Math.max(0, b[1] - pad), Math.min(L.spec.w, b[2] + pad), Math.min(L.spec.h, b[3] + pad)];
+}
+function pageCanvas(L, i, px, withPaper, onlySel) {
   const cv = document.createElement("canvas");
-  cv.width = Math.round(L.spec.w * px); cv.height = Math.round(L.spec.h * px);
-  paintPage(canvasPainter(cv.getContext("2d"), px), L, i, withPaper);
+  if (withPaper) {
+    cv.width = Math.round(L.spec.w * px); cv.height = Math.round(L.spec.h * px);
+    paintPage(canvasPainter(cv.getContext("2d"), px), L, i, true);
+    return cv;
+  }
+  const b = contentBoundsMM(L, i, onlySel);
+  const w = Math.max(4, b[2] - b[0]), h = Math.max(4, b[3] - b[1]);
+  cv.width = Math.round(w * px); cv.height = Math.round(h * px);
+  const ctx = cv.getContext("2d");
+  const P = canvasPainter(ctx, px);
+  ctx.translate(-b[0], -b[1]);
+  if (onlySel) {
+    for (const op of L.pages[i]) if (onlySel.gis.has(op.gi) && op.t !== "hl") paintOp(P, op, L);
+    for (const s of inkStrokes) if (tplPage(s, L) === i && onlySel.ink.has(s.id)) P.stroke(s.pts, L.ink, s.w || set.weight);
+  } else {
+    paintPage(P, L, i, false);
+  }
   return cv;
 }
 function dataUrlToBlob(url) {
@@ -2445,14 +2719,17 @@ function exportPdf() {
   deliver([{ name: "mangoumwandler.pdf", blob }]).then(ok => { if (ok) toast("PDF gespeichert."); });
 }
 async function copyForGoodnotes() {
-  const L = layout();
-  const cv = pageCanvas(L, 0, PX_EXPORT, false);
+  const L = lastL || layout();
+  const pg = selGlyphs ? selGlyphs.page : 0;
+  const cv = pageCanvas(L, pg, PX_EXPORT, false, selGlyphs || null);
   try {
     const blob = await new Promise(res => cv.toBlob(res, "image/png"));
     cv.width = 0;
     if (navigator.clipboard && window.ClipboardItem) {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      toast("Schrift kopiert! Öffne Goodnotes, tippe lang aufs Blatt und wähle „Einsetzen“." + (L.pages.length > 1 ? " (Seite 1 von " + L.pages.length + ")" : ""));
+      toast(selGlyphs
+        ? "Ausgewählte Schrift in Originalgröße kopiert! In Goodnotes lang tippen → „Einsetzen“."
+        : "Schrift exakt zugeschnitten kopiert! In Goodnotes lang tippen → „Einsetzen“.");
       return;
     }
   } catch (e) {}
