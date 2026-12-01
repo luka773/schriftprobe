@@ -518,6 +518,24 @@ body.locked .app { display: none; }
             <button type="button" class="tb" id="tb-live" aria-pressed="false" title="Sprechen und zuschauen, wie es geschrieben wird"><span class="livedot"></span><b>Live schreiben</b><small>sprechen und zuschauen</small></button>
             <button type="button" class="tb" id="tb-mic" aria-pressed="false" title="Text diktieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>Diktieren</button>
           </div>
+          <div class="row" style="margin-top:2px">
+            <button type="button" class="btn quiet" id="btn-style-photo" style="width:100%;justify-content:center;gap:8px;border:1px dashed var(--mango);background:var(--accent-soft);font-size:13px" title="Foto von eigener Handschrift hochladen, um nur diesen Text daran anzupassen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              Schrift an Handschrift-Foto anpassen
+            </button>
+            <input type="file" id="style-photo-file" accept="image/*" hidden>
+          </div>
+          <div id="photo-style-bar" class="solve-cfg" hidden style="border:1px solid var(--mango);background:var(--accent-soft)">
+            <div style="display:flex;align-items:center;gap:10px">
+              <img id="photo-style-thumb" alt="Handschrift-Vorlage" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none">
+              <div style="min-width:0;flex:1">
+                <strong id="photo-style-title" style="display:block;font-size:12.5px">Schrift an Foto angepasst</strong>
+                <span id="photo-style-info" class="tsub"></span>
+              </div>
+              <button type="button" class="btn ghost" id="photo-style-clear" style="min-height:34px;padding:0 8px;font-size:12px">Löschen</button>
+            </div>
+            <label class="toggle" style="min-height:32px;font-size:13px"><span>Anpassung für diesen Text aktiv</span><input type="checkbox" id="photo-style-on" checked></label>
+          </div>
           <div id="sum-box" class="solve-cfg" hidden>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <strong style="font-size:12.5px">Lernzettel-Zusammenfasser</strong>
@@ -1199,10 +1217,36 @@ async function deliver(files) {
   }
   return true;
 }
+function syncAllSettingsUI() {
+  const fmt = { size: v => Math.round(v * 100) + " %", weight: v => v.toFixed(2) + " mm", spacing: v => v.toFixed(2), natural: v => Math.round(v * 100) + " %", loose: v => Math.round(v * 100) + " %" };
+  for (const id of ["size", "weight", "spacing", "natural", "loose"]) {
+    const el = $(id); if (!el) continue;
+    el.value = set[id];
+    const out = $(id + "-o"); if (out) out.textContent = fmt[id](+el.value);
+  }
+  for (const [id, key, unit] of [["cpitch", "cPitch", " mm"], ["ctop", "cTop", " mm"]]) {
+    const el = $(id); if (!el) continue;
+    el.value = set[key];
+    const out = $(id + "-o"); if (out) out.textContent = (+el.value).toFixed(key === "cPitch" ? 1 : 0).replace(".", ",") + unit;
+  }
+  document.querySelectorAll("#errors button").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.err === (set.errors || 0))));
+  if ($("linestep")) $("linestep").value = String(set.lineStep);
+  if ($("margin")) $("margin").checked = !!set.margin;
+  if ($("mathmode")) $("mathmode").checked = !!set.math;
+  if ($("vocab")) $("vocab").checked = !!set.vocab;
+  if ($("clozemode")) $("clozemode").checked = !!set.cloze;
+  if ($("summarytoggle")) { $("summarytoggle").checked = !!set.summaryMode; $("sum-box").hidden = !set.summaryMode; }
+  if ($("smartglyphs")) $("smartglyphs").checked = set.smart !== false;
+  if ($("flowmode")) $("flowmode").checked = !!set.flow;
+  if ($("usedemo")) $("usedemo").checked = !!set.useDemo;
+  if ($("animmode")) $("animmode").checked = !!set.anim;
+  document.querySelectorAll("#anim-speed button").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.sp === (set.animSpeed == null ? 1 : set.animSpeed))));
+  syncControls();
+}
 $("backup").onclick = async () => {
   const o = {}; for (const [c, g] of Object.entries(glyphs)) o[c] = { d: encGlyph(g), t: g.t };
-  const json = JSON.stringify({ app: "mangoumwandler", version: 1, glyphs: o });
-  if (downloads || STANDALONE) { if (await deliver([{ name: "mangoumwandler-handschrift.json", blob: new Blob([json], { type: "application/json" }) }])) toast("Sicherung gespeichert."); return; }
+  const json = JSON.stringify({ app: "mangoumwandler", version: 2, glyphs: o, settings: set, text: txt.value, myTpls });
+  if (downloads || STANDALONE) { if (await deliver([{ name: "mangoumwandler-handschrift.json", blob: new Blob([json], { type: "application/json" }) }])) toast("Sicherung (inkl. Tinte & Schrifteinstellungen) gespeichert."); return; }
   try { await navigator.clipboard.writeText(json); toast("Sicherung in die Zwischenablage kopiert."); }
   catch (e) { toast("Kopieren nicht möglich."); }
 };
@@ -1212,8 +1256,22 @@ $("restore-file").onchange = async e => {
   try {
     const o = JSON.parse(await f.text()); const src = o.glyphs || o; let n = 0;
     for (const [c, x] of Object.entries(src)) { const v = decGlyph(x.d); if (v.length) { glyphs[c] = { v, t: Date.now() }; n++; queueWrite(c); } }
+    if (o.settings && typeof o.settings === "object") {
+      Object.assign(set, defaults, o.settings);
+      saveSettings();
+      syncAllSettingsUI();
+    }
+    if (typeof o.text === "string") {
+      txt.value = o.text;
+      store.set(K.text, o.text);
+    }
+    if (Array.isArray(o.myTpls)) {
+      myTpls = o.myTpls;
+      saveMine();
+      renderMine();
+    }
     saveLocal(); buildGroups(); updateProgress(); selectChar(cur); writeDirty();
-    toast(n + " Zeichen geladen.");
+    toast(n + " Zeichen" + (o.settings ? " und alle Einstellungen" : "") + " geladen.");
   } catch (err) { toast("Die Datei ist keine MangoUmwandler-Sicherung."); }
   e.target.value = "";
 };
@@ -1364,6 +1422,24 @@ function buildControls() {
     set.summaryMode = e.target.checked;
     saveSettings();
     syncSumUi();
+  $("btn-style-photo").onclick = () => $("style-photo-file").click();
+  $("style-photo-file").onchange = e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) adaptStyleFromPhoto(f);
+  };
+  $("photo-style-on").onchange = e => {
+    if (!photoAdapt) return;
+    photoAdapt.active = e.target.checked;
+    syncPhotoStyleUi();
+    writeDirty();
+  };
+  $("photo-style-clear").onclick = () => {
+    photoAdapt = null;
+    syncPhotoStyleUi();
+    writeDirty();
+    toast("Foto-Anpassung entfernt. Es wird wieder deine normale gespeicherte Schrift verwendet.");
+  };
     toast(set.summaryMode ? "Text-Zusammenfasser eingeschaltet." : "Text-Zusammenfasser ausgeschaltet.");
   };
   $("sum-run").onclick = () => {
@@ -1738,8 +1814,16 @@ function pickSmartVariant(c, list, rng, sm, wordCtx) {
   return { v: best.v, idx: best.idx };
 }
 
+let photoAdapt = null;
+
 function pickGlyph(c, rng, sm, wordCtx) {
   const pickV = list => pickSmartVariant(c, list, rng, sm, wordCtx).v;
+  if (photoAdapt && photoAdapt.active && photoAdapt.glyphs) {
+    const pg = photoAdapt.glyphs[c];
+    if (pg && pg.length) return { v: pickV(pg), src: "user", fromPhoto: true };
+    const pub = UMLAUT[c];
+    if (pub && photoAdapt.glyphs[pub] && photoAdapt.glyphs[pub].length) return { v: withDots(pickV(photoAdapt.glyphs[pub])), src: "user", fromPhoto: true };
+  }
   const g = glyphs[c];
   if (g && g.v.length) {
     return { v: pickV(g.v), src: "user" };
@@ -1783,12 +1867,15 @@ function layout() {
   const sm = set.smart !== false ? buildSmartMetrics() : null;
   let wordCtx = { lastX: null };
   if (set.paper === "custom") applyCustomSpec();
+  const pa = (photoAdapt && photoAdapt.active) ? photoAdapt : null;
   const spec = PAPERS[set.paper] || PAPERS.liniert;
-  const u = spec.u * set.size, nat = set.natural, gap = set.spacing;
-  const ink = (INKS.find(i => i.id === set.ink) || INKS[0]).c;
+  const u = spec.u * set.size * (pa ? pa.scaleMul : 1);
+  const nat = set.natural;
+  const gap = pa ? Math.max(0, Math.min(0.6, set.spacing * 0.4 + pa.spacing * 0.6)) : set.spacing;
+  const ink = (pa && pa.inkCol) ? pa.inkCol : (INKS.find(i => i.id === set.ink) || INKS[0]).c;
   const left = spec.left[set.margin ? 1 : 0], right = spec.right;
   const step = spec.pitch * set.lineStep, yMax = spec.maxBase != null ? spec.maxBase : spec.h - 12 - u;
-  const wmm = set.weight, fontSize = u * 2.6;
+  const wmm = pa ? pa.weightMm : set.weight, fontSize = u * 2.6;
   measureCtx.font = "400 100px " + cssVar("--f-body");
   const missing = new Set(), demoUsed = new Set(), pages = [];
   let ops = null, lineY = 0, x = 0, x0 = 0, slope = 0, lineNo = 0, idx = 0;
@@ -1815,7 +1902,7 @@ function layout() {
     const g = pickGlyph(c, r, sm, wordCtx);
     const adj = g.src === "user" ? smartAdjust(c, g.v, sm) : { sc: 1, dy: 0 };
     const sc = adj.sc * (1 + (r() - 0.5) * 0.08 * nat);
-    const rot = (r() - 0.5) * 0.07 * nat;
+    const rot = (pa ? pa.slantRad : 0) + (r() - 0.5) * 0.07 * nat;
     const dy = adj.dy + (r() - 0.5) * 0.12 * nat;
     const jg = (r() - 0.5) * 0.1 * nat;
     if (g.src === "font") {
@@ -3056,6 +3143,219 @@ for (const [id, n] of [["imp-tpl1", 1], ["imp-tpl3", 3]]) $(id).onclick = () => 
 };
 $("imp-go").onclick = () => $("imp-file").click();
 $("imp-file").onchange = e => { const fs = Array.from(e.target.files || []); e.target.value = ""; runImport(fs); };
+
+
+/* ---------- adapt handwriting style & characters ONLY for the current text from a photo ---------- */
+function analyzeCanvasHandwriting(cv) {
+  const w = cv.width, h = cv.height;
+  const ctx = cv.getContext("2d");
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const gray = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) gray[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000;
+  const thr = Math.min(otsu(gray), 175) * 0.88;
+  const mask = new Uint8Array(w * h);
+  let inkPixels = 0, rSum = 0, gSum = 0, bSum = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (gray[i] < thr) {
+      mask[i] = 1;
+      inkPixels++;
+      rSum += d[i * 4]; gSum += d[i * 4 + 1]; bSum += d[i * 4 + 2];
+    }
+  }
+  // Detect dominant ink color (blue vs black/gray vs red vs green)
+  let inkCol = null;
+  if (inkPixels > 50) {
+    const mr = rSum / inkPixels, mg = gSum / inkPixels, mb = bSum / inkPixels;
+    if (mb - mr > 25 && mb > mg + 10) inkCol = "#1f3cbd";
+    else if (mr - mg > 35 && mr - mb > 35) inkCol = "#b8322a";
+    else if (mg - mr > 22 && mg - mb > 15) inkCol = "#1d7347";
+    else if (mr > 65 && mg > 65 && mb > 65) inkCol = "#55565e";
+    else inkCol = "#1d1917";
+  }
+
+  // Estimate stroke width via boundary-to-area ratio (4-neighbor edge count)
+  let edgePixels = 0;
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const idx = row + x;
+      if (!mask[idx]) continue;
+      if (!mask[idx - 1] || !mask[idx + 1] || !mask[idx - w] || !mask[idx + w]) edgePixels++;
+    }
+  }
+  const strokePx = edgePixels > 0 ? (2 * inkPixels / edgePixels) : 3.0;
+
+  // Horizontal projection to find text lines and typical letter height
+  const rowCounts = new Int32Array(h);
+  for (let y = 0; y < h; y++) {
+    let cnt = 0;
+    const row = y * w;
+    for (let x = 0; x < w; x++) if (mask[row + x]) cnt++;
+    rowCounts[y] = cnt;
+  }
+  const maxRow = Math.max(1, ...rowCounts);
+  const lineThr = Math.max(3, maxRow * 0.14);
+  const bands = [];
+  let inBand = false, bStart = 0;
+  for (let y = 0; y < h; y++) {
+    if (rowCounts[y] >= lineThr && !inBand) { inBand = true; bStart = y; }
+    else if ((rowCounts[y] < lineThr || y === h - 1) && inBand) {
+      inBand = false;
+      const bh = y - bStart;
+      if (bh >= 8 && bh < h * 0.35) bands.push([bStart, y]);
+    }
+  }
+  const bandHeights = bands.map(b => b[1] - b[0]).sort((a, b) => a - b);
+  const medLinePx = bandHeights.length ? bandHeights[Math.floor(bandHeights.length / 2)] : Math.max(18, h * 0.045);
+
+  // Measure slant angle from vertical-ish ink pairs inside text bands
+  let dxSum = 0, dySum = 0;
+  for (const [y0, y1] of bands) {
+    for (let y = y0 + 1; y < y1 - 1; y++) {
+      for (let x = 2; x < w - 2; x++) {
+        if (!mask[y * w + x]) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          if (mask[(y - 1) * w + (x + dx)]) { dxSum += dx; dySum += 1; }
+        }
+      }
+    }
+  }
+  const rawSlant = dySum > 40 ? Math.atan2(dxSum, dySum) : 0;
+  const slantRad = Math.max(-0.16, Math.min(0.20, rawSlant * 0.65));
+
+  // Map strokePx relative to medLinePx into realistic mm weight (0.35 - 0.88 mm)
+  const relStroke = strokePx / Math.max(10, medLinePx);
+  const weightMm = Math.max(0.35, Math.min(0.88, Math.round((relStroke * 4.2) * 20) / 20 || 0.55));
+  // Map line height relative to page width into scale multiplier (0.78 - 1.32)
+  const normLine = medLinePx / Math.max(200, w);
+  const scaleMul = Math.max(0.80, Math.min(1.28, Math.round((normLine / 0.042) * 20) / 20 || 1.0));
+  const spacing = Math.max(0.08, Math.min(0.32, 0.14 + (0.042 - Math.min(0.055, normLine)) * 1.5));
+
+  return { mask, thr, w, h, medLinePx, weightMm, scaleMul, spacing, slantRad, inkCol };
+}
+
+function extractSymbolStrokes(mask, imgW, imgH, box, baselineY, unitPx) {
+  const pad = 2;
+  const x0 = Math.max(0, Math.floor(box.x0) - pad);
+  const y0 = Math.max(0, Math.floor(box.y0) - pad);
+  const x1 = Math.min(imgW - 1, Math.ceil(box.x1) + pad);
+  const y1 = Math.min(imgH - 1, Math.ceil(box.y1) + pad);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  if (bw < 4 || bh < 5 || bw > 180 || bh > 220) return null;
+
+  const sub = new Uint8Array(bw * bh);
+  let ink = 0;
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      if (mask[(y0 + y) * imgW + (x0 + x)]) { sub[y * bw + x] = 1; ink++; }
+    }
+  }
+  if (ink < 8) return null;
+  const sk = zhangSuen(sub, bw, bh);
+  const raw = traceSkeleton(sk, bw, bh);
+  const U = Math.max(8, unitPx);
+  const strokes = raw
+    .map(pts => rdp(pts, 0.7).map(([px, py]) => [
+      r3((px + 1) / U),
+      r3(((y0 + py) - baselineY) / U),
+      0.5
+    ]))
+    .filter(s => s.length);
+  return strokes.length ? strokes : null;
+}
+
+async function adaptStyleFromPhoto(file) {
+  toast("Analysiere deine Handschrift auf dem Foto …");
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = url;
+  await (img.decode ? img.decode() : new Promise((r, j) => { img.onload = r; img.onerror = j; }));
+  const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(img.naturalWidth * k);
+  cv.height = Math.round(img.naturalHeight * k);
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  const thumbUrl = thumbOf(cv, cv.width, cv.height);
+  URL.revokeObjectURL(url);
+
+  const metrics = analyzeCanvasHandwriting(cv);
+  const extracted = {};
+  let charCount = 0;
+
+  try {
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9));
+    if (!window.Tesseract) {
+      await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+    }
+    const worker = await window.Tesseract.createWorker("deu", 1, {
+      workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+      corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+      langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/deu@1.0.0/4.0.0_best_int",
+    });
+    try {
+      const { data } = await worker.recognize(blob);
+      const lines = data.lines || [];
+      for (const ln of lines) {
+        const base = ln.baseline ? (ln.baseline.y0 + ln.baseline.y1) / 2 : (ln.bbox ? ln.bbox.y1 - metrics.medLinePx * 0.15 : 0);
+        const unitPx = ln.bbox ? Math.max(10, (ln.bbox.y1 - ln.bbox.y0) * 0.45) : metrics.medLinePx * 0.55;
+        for (const wd of (ln.words || [])) {
+          for (const sym of (wd.symbols || [])) {
+            const ch = (sym.text || "").trim();
+            if (!ch || ch.length !== 1 || sym.confidence < 55) continue;
+            if (!/[A-Za-zÄÖÜäöüß0-9.,!?]/.test(ch)) continue;
+            const st = extractSymbolStrokes(metrics.mask, metrics.w, metrics.h, sym.bbox, base, unitPx);
+            if (st) {
+              if (!extracted[ch]) { extracted[ch] = []; charCount++; }
+              if (extracted[ch].length < 4) extracted[ch].push(st);
+            }
+          }
+        }
+      }
+    } finally {
+      worker.terminate();
+    }
+  } catch (e) {
+    // Offline fallback: style metrics (stroke width, slant, size, spacing, color) still apply!
+  }
+
+  cv.width = 0;
+  photoAdapt = {
+    active: true,
+    glyphs: extracted,
+    charCount,
+    weightMm: metrics.weightMm,
+    scaleMul: metrics.scaleMul,
+    spacing: metrics.spacing,
+    slantRad: metrics.slantRad,
+    inkCol: metrics.inkCol,
+    thumb: thumbUrl,
+  };
+  syncPhotoStyleUi();
+  writeDirty();
+  toast(charCount > 0
+    ? `Fertig! ${charCount} Buchstaben & Schreibstil aus deinem Foto wurden nur für diesen Text übernommen.`
+    : "Schreibstil (Strichstärke, Neigung & Größe) aus deinem Foto wurde nur für diesen Text übernommen.");
+}
+
+function syncPhotoStyleUi() {
+  const bar = $("photo-style-bar");
+  if (!photoAdapt) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  $("photo-style-thumb").src = photoAdapt.thumb || "";
+  $("photo-style-on").checked = !!photoAdapt.active;
+  $("photo-style-title").textContent = photoAdapt.active
+    ? "Schrift an Foto angepasst (nur dieser Text)"
+    : "Foto-Anpassung pausiert";
+  $("photo-style-info").textContent =
+    (photoAdapt.charCount > 0 ? `${photoAdapt.charCount} erkannte Zeichen · ` : "") +
+    `Strich ${photoAdapt.weightMm.toFixed(2)} mm · Größe ${Math.round(photoAdapt.scaleMul * 100)} %`;
+}
 
 /* ---------- photo to text & task solver (OCR + AI / Math Solver) ---------- */
 let ocrRaw = "", ocrBusy = false, ocrAction = "text", lastPhotoFile = null;
