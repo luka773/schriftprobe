@@ -647,7 +647,7 @@ body.locked .app { display: none; }
           <div class="pop-wrap">
             <button class="tool primary" id="exp-btn" aria-expanded="false" aria-controls="exp-pop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Speichern</span></button>
             <div class="pop right" id="exp-pop" hidden>
-              <button class="menu-item" id="save-goodnotes-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/></svg><span>Goodnotes Datei<small>.goodnotes-Datei – in Goodnotes einfügen &amp; bearbeiten</small></span></button>
+              <button class="menu-item" id="save-goodnotes-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/></svg><span>Goodnotes-PDF<small>Direkt in Goodnotes importieren &amp; mit Stift/Textmarker bearbeiten</small></span></button>
               <button class="menu-item" id="save-pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg><span>Als PDF<small>Gestochen scharf, ohne Aussetzer</small></span></button>
               <button class="menu-item" id="save-gn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg><span>Für Goodnotes kopieren<small>In Zwischenablage – in Goodnotes einfügen &amp; radierbar</small></span></button>
               <button class="menu-item" id="save-trans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c3-6 5-10 8-10 4 0 2 8 6 8 1 0 2-1 2-2"/></svg><span>Nur Schrift (PNG)<small>Durchsichtiges Bild – in Goodnotes einfügen &amp; radierbar</small></span></button>
@@ -2974,47 +2974,18 @@ async function canvasToBytes(cv) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 async function exportGoodnotesFile() {
-  const L = layout(), sp = L.spec;
-  const te = new TextEncoder();
-  const entries = [];
-  const pagesMeta = [];
-  for (let i = 0; i < L.pages.length; i++) {
-    const fullCv = pageCanvas(L, i, PX_EXPORT, true);
-    const inkCv = pageCanvas(L, i, PX_EXPORT, false);
-    const fullName = "pages/page-" + (i + 1) + ".png";
-    const inkName = "pages/page-" + (i + 1) + "-ink.png";
-    entries.push({ name: fullName, data: await canvasToBytes(fullCv) });
-    entries.push({ name: inkName, data: await canvasToBytes(inkCv) });
-    fullCv.width = 0;
-    inkCv.width = 0;
-    pagesMeta.push({
-      index: i + 1,
-      widthMm: sp.w,
-      heightMm: sp.h,
-      paper: set.paper,
-      ink: set.ink,
-      image: fullName,
-      inkLayer: inkName
-    });
+  const J = window.jspdf && window.jspdf.jsPDF;
+  if (!J) {
+    exportPng(true);
+    return;
   }
-  const manifest = {
-    app: "MangoUmwandler",
-    formatVersion: 1,
-    createdAt: new Date().toISOString(),
-    title: "MangoUmwandler Notiz",
-    pageCount: L.pages.length,
-    pages: pagesMeta
-  };
-  const docPayload = {
-    text: txt.value,
-    settings: set,
-    pages: pagesMeta
-  };
-  entries.unshift({ name: "manifest.json", data: te.encode(JSON.stringify(manifest, null, 2)) });
-  entries.push({ name: "document.json", data: te.encode(JSON.stringify(docPayload, null, 2)) });
-  const blob = buildZipBlob(entries);
-  const ok = await deliver([{ name: "mangoumwandler.goodnotes", blob }]);
-  if (ok) toast("Goodnotes Datei (.goodnotes) gespeichert.");
+  const L = layout(), sp = L.spec;
+  const doc = new J({ unit: "mm", format: [sp.w, sp.h], orientation: "portrait", compress: true });
+  const P = pdfPainter(doc);
+  L.pages.forEach((_, i) => { if (i) doc.addPage([sp.w, sp.h], "portrait"); paintPage(P, L, i, true); });
+  const blob = doc.output("blob");
+  const ok = await deliver([{ name: "mangoumwandler-goodnotes.pdf", blob }]);
+  if (ok) toast("Goodnotes-PDF gespeichert – in Goodnotes öffnen & bearbeiten.");
 }
 $("save-goodnotes-file").onclick = exportGoodnotesFile;
 $("save-gn").onclick = copyForGoodnotes;
